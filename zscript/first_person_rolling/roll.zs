@@ -239,6 +239,10 @@ class FPRoll_Roll play
 	const RAM_LOOK = 64.0;
 	const RAM_MASS = 100.0;
 
+	// A tackle's jolt: its length in tics and its strongest shake.
+	const RAM_SHAKE_TICS = 8;
+	const RAM_SHAKE_MOST = 4;
+
 	int n;
 	PlayerPawn pawn;
 
@@ -787,6 +791,14 @@ class FPRoll_Roll play
 		if (chainOut || hurried || age < 2)
 			return;
 
+		// A chain holds fproll_chain_most rolls; past that the press does nothing, and the player stands up before the
+		// next roll (owner, 2026-12-19: "rolls should be chainable to 3 max").
+		if (chainCount >= fproll_chain_most)
+		{
+			refused = "chain full";
+			return;
+		}
+
 		if (!AskDash("dash.ask.roll", KindName(kind), chainCount + 1))
 		{
 			refused = "no dash";
@@ -1245,6 +1257,10 @@ class FPRoll_Roll play
 		if (layer == PSP_WEAPON && (p.WeaponState & (WF_WEAPONREADY | WF_WEAPONREADYALT)))
 			return;
 
+		// The Dash module's Dash Punch holds the weapon's frame (dash.state 1 << 7); a hasted tic would cut it short.
+		if (layer == PSP_WEAPON && (AskDash("dash.state") & 128))
+			return;
+
 		PSprite psp = p.FindPSprite(layer);
 
 		if (!psp || !psp.CurState || psp.Tics <= 0)
@@ -1293,14 +1309,19 @@ class FPRoll_Roll play
 		double hard = speed * Slowdown(pawn) / max(1.0, fproll_speed);
 		double reach = fproll_ram_reach + speed;
 		let it = BlockThingsIterator.Create(pawn, pawn.radius + reach + RAM_LOOK);
+		bool hit = false, bumped = false;
 
 		while (it.Next())
 		{
 			Actor mo = it.thing;
 
-			if (!mo || mo == pawn || !mo.bISMONSTER || !mo.bSHOOTABLE || mo.bFRIENDLY || mo.health <= 0)
+			if (!mo || mo == pawn || mo.player || rammed.Find(mo) != rammed.Size())
 				continue;
-			if (rammed.Find(mo) != rammed.Size())
+
+			bool body = mo.bISMONSTER && mo.bSHOOTABLE && !mo.bFRIENDLY && mo.health > 0;
+
+			// A solid object in the way (a barrel, a lamp, a column) is felt, and one marked pushable is shoved.
+			if (!body && !(mo.bSOLID && !mo.bISMONSTER && !mo.bCORPSE))
 				continue;
 
 			Vector3 to = pawn.Vec3To(mo);
@@ -1311,6 +1332,17 @@ class FPRoll_Roll play
 				continue;
 
 			rammed.Push(mo);
+
+			if (!body)
+			{
+				bumped = true;
+				if (mo.bPUSHABLE && !mo.bDONTTHRUST)
+					mo.Vel.XY += heading * fproll_ram_thrust * hard * RAM_MASS / max(RAM_MASS / 4, mo.Mass);
+				Note(String.Format("bump: %s at %.1f a tic", mo.GetClassName(), speed));
+				continue;
+			}
+
+			hit = true;
 			int damage = int(fproll_ram_damage * hard + 0.5);
 			mo.DamageMobj(pawn, pawn, damage, 'FPRollTackle');
 
@@ -1322,6 +1354,20 @@ class FPRoll_Roll play
 			}
 
 			Note(String.Format("tackle: %s, %d damage at %.1f a tic", mo.GetClassName(), damage, speed));
+		}
+
+		// Once a tic: the hit's sound (its rumble with it, SNDINFO) and a jolt growing with the speed, a Dash Roll's
+		// about twice a plain roll's.
+		if (hit)
+		{
+			int jolt = clamp(int(round(1.0 + hard)), 1, RAM_SHAKE_MOST);
+			pawn.A_StartSound("fproll/tackle", CHAN_AUTO, CHANF_OVERLAP);
+			pawn.A_QuakeEx(jolt, jolt, jolt, RAM_SHAKE_TICS, 0, 1, "", QF_SCALEDOWN, rollintensity: 0.3 * hard);
+		}
+		else if (bumped)
+		{
+			pawn.A_StartSound("fproll/bump", CHAN_AUTO, CHANF_OVERLAP);
+			pawn.A_QuakeEx(1, 1, 1, RAM_SHAKE_TICS / 2, 0, 1, "", QF_SCALEDOWN, rollintensity: 0.2);
 		}
 	}
 

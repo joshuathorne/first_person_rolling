@@ -97,6 +97,9 @@ server noarchive float fproll_thud_at = 0.4;
 
 // Tics after a roll before the next can start, and how long a press waits for that.
 server noarchive int fproll_rest = 10;
+
+// The most rolls one chain of Dash Rolls holds, the first roll included; a Roll press in the last does nothing.
+server noarchive int fproll_chain_most = 3;
 server noarchive int fproll_buffer = 8;
 
 // Whether a roll blurs the picture along its turn. A look on this screen only, so each machine keeps its own.

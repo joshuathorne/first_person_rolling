@@ -28,7 +28,12 @@ Roll in first person: head over heels forward or back, sideways to the left or r
 
 ## Tackle
 
-- Rolling into a monster hits it for 25 damage and knocks it back. A Dash Roll hits about 1.8 times as hard.
+- Rolling into a monster hits it for 25 damage and knocks it back, with a thump and a jolt of the screen. A Dash Roll hits about 1.8 times as hard and shakes harder.
+- Rolling into a barrel, lamp or other solid object bumps it with a lighter knock.
+
+## Rumble
+
+- On UZDoom 5 with a gamepad, rolls, landings, tackles, bumps and strikes out of a roll rumble. Controller support must be on (Options > Controller Options).
 
 ## Bullet Time X
 
@@ -37,7 +42,7 @@ Roll in first person: head over heels forward or back, sideways to the left or r
 
 ## Dash moves
 
-With the Dash module under Project Brutality, press Roll again mid-roll for a Dash Roll: one dash charge speeds the roll up and runs it straight into another roll. A kick or punch out of a Dash Roll hits as hard as PB's dropkick, plus the 75%. The Dash module's README covers its moves and settings.
+With the Dash module under Project Brutality, press Roll again mid-roll for a Dash Roll: one dash charge speeds the roll up and runs it straight into another roll. A chain holds 3 rolls at most; then you stand up, and can roll again right after. A kick or punch out of a Dash Roll hits as hard as PB's dropkick, plus the 75%. The Dash module's README covers its moves and settings.
 
 ## Settings
 
