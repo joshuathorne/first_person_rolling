@@ -24,7 +24,7 @@ Roll in first person: head over heels forward or back, sideways to the left or r
 - Once a roll is half done, a waiting attack makes it finish within 0.11 s, and the attack comes out as you rise.
 - An attack out of a roll plays its windup 25% faster for its first 0.69 s: a grenade leaves your hand and a flame belch fires 0.11 s sooner than from standing.
 - With the gun already up late in a roll, the attack comes out at once and still counts as out of the roll.
-- A kick or punch out of a roll deals 75% more, throws the monster and holds it still for 0.11 s.
+- A kick or punch out of a roll deals 75% more, throws the monster and holds it still for 0.11 s. GloryKills' Blood Punch gets no bonus.
 
 ## Tackle
 

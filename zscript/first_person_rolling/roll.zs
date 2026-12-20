@@ -221,6 +221,7 @@ class FPRoll_Roll play
 	const PB_STRIKE = "KickAttack";
 	const PB_KNIFE = "KnifeSwing";
 	const DROP_KICK_TYPE = "ExtremePunches";
+	const BLOOD_PUNCH_TYPE = "BloodPunch";
 
 	// The longest slowdown a roll stretches by: Bullet Time X's dodge slows the player 14 times (its cvarinfo).
 	const MAX_SLOW = 16.0;
@@ -1048,6 +1049,14 @@ class FPRoll_Roll play
 			return;
 
 		if (level.maptime > strikeUntil || struck.Find(mo) != struck.Size())
+			return;
+
+		// GloryKills' blood punch queues out of a roll but takes no bonus (owner, 2026-12-19: "a blood-punch is already
+		// overpowered enough. It shouldnt get a boost"). Its saw and its blast both hit as BloodPunch
+		// (BaseWeapon_Glorykill.zsc BloodPunch, BloodPunch.txt BloodPunchPuff).
+		Name bloodPunch = BLOOD_PUNCH_TYPE;
+
+		if (e.DamageType == bloodPunch)
 			return;
 
 		struck.Push(mo);

@@ -136,5 +136,5 @@ The player's game holds the pk3 open while it runs: install with `E:/tmp/install
 - Netplay: client prediction runs PlayerThink without WorldTick, so a predicting client sees no push; untested.
 - SKILLS has no clip.
 - Arcade Doom's `CSH_FPRollListener` (session m-doom-19) hears the notices; its scoring is that session's.
-- A blood punch is no exact-damage PB strike, so its 75% is computed on the landed damage and PB's scaling applies again (451 landed, +338 landed as 635).
+- Settled 2026-12-19: GloryKills' blood punch queues out of a roll but takes no strike bonus (owner: "a blood-punch is already overpowered enough. It shouldnt get a boost"); `Impact` skips damage type `BloodPunch`. Measured: queued, landed 993, no extra; a kick out of a roll still 75 + 56.
 - The dash chain has no end while the meter refills each roll; the owner set it aside (2026-12-19: "leave the bost gauge timing issue").
