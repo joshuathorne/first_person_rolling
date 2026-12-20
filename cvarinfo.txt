@@ -1,0 +1,80 @@
+// Whether the roll key rolls. It changes play, so each player keeps their own.
+user bool fproll_enabled = true;
+
+// Whether the roll key flips in the air: the same turn with no push, the eye dropping fproll_air_tuck as far.
+user bool fproll_air = true;
+
+// Whether the back flip turns the player about, to face the way they flip.
+user bool fproll_turnaround = true;
+
+// Whether in Bullet Time X's slow motion a side roll keeps the gun up and the back flip raises it while it looks out,
+// shooting where the camera looks.
+user bool fproll_bt_shoot = true;
+
+// Whether the middle of a roll takes no damage, from fproll_dodge_from to fproll_dodge_to of its length. It changes the
+// game's balance, so the host decides.
+server bool fproll_dodge = true;
+
+// A roll's length in tics (22: 0.63 s). Bullet Time X stretches it with the player's slowdown.
+server noarchive int fproll_tics = 22;
+
+// The push along the ground at the start and at the end of a roll, in map units a tic: about a run's pace on
+// average, so a roll keeps up with running (PB's run measured 15.7).
+server noarchive float fproll_speed = 18.0;
+server noarchive float fproll_speed_end = 12.0;
+
+// A roll out of a faster run starts at the run's speed, up to this many map units a tic.
+server noarchive float fproll_speed_most = 24.0;
+
+// The body's height while rolling, a share of its full height (0.5 is a crouch: 28 of the Doom player's 56).
+server noarchive float fproll_height = 0.5;
+
+// The eye's lowest point mid-roll, in map units over the floor, and the share of that drop a flip in the air takes.
+server noarchive float fproll_eye = 14.0;
+server noarchive float fproll_air_tuck = 0.35;
+
+// The trigger does nothing while the gun is more than this share of the way down.
+server noarchive float fproll_fire_tuck = 0.3;
+
+// Bullet time's back flip: the gun is up while the camera looks within fproll_aim_pitch degrees of level and fully down
+// fproll_aim_band degrees past that, moving fproll_gun_rate of the way a tic in the player's time (3 tics up or down).
+server noarchive float fproll_aim_pitch = 55.0;
+server noarchive float fproll_aim_band = 15.0;
+server noarchive float fproll_gun_rate = 0.35;
+
+// The back flip's turn about, as shares of the flip: 0.25 to 0.75 is the upside-down half, 0.31 s of 22 tics.
+server noarchive float fproll_twist_from = 0.25;
+server noarchive float fproll_twist_to = 0.75;
+
+// The untouchable stretch, as shares of the roll: 0.15 to 0.6 of 22 tics is 0.28 s.
+server noarchive float fproll_dodge_from = 0.15;
+server noarchive float fproll_dodge_to = 0.6;
+
+// How far the gun drops below the screen through a roll, in weapon offset units (the screen is 200 tall).
+server noarchive float fproll_gun_drop = 120.0;
+
+// The gun goes down over the first fproll_gun_down of the roll and comes back up from fproll_gun_up_from to
+// fproll_gun_up_by, ready while the turn eases out: 0.8 of 22 tics is 4.4 tics (0.13 s) before the roll ends.
+server noarchive float fproll_gun_down = 0.15;
+server noarchive float fproll_gun_up_from = 0.55;
+server noarchive float fproll_gun_up_by = 0.8;
+
+// The share of a ground roll where the back meets the floor and the thud plays.
+server noarchive float fproll_thud_at = 0.4;
+
+// Tics after a roll before the next can start, and how long a press waits for that.
+server noarchive int fproll_rest = 10;
+server noarchive int fproll_buffer = 8;
+
+// Whether a roll blurs the picture along its turn. A look on this screen only, so each machine keeps its own.
+nosave bool fproll_blur = true;
+
+// The blur's shutter, a share of a tic: each pixel blurs along the path it sweeps in that time, so the blur follows the
+// turn's speed, nothing at its gentle ends and most mid-turn (0.38 of a 25 degree tic: 9.5 degrees).
+nosave noarchive float fproll_blur_shutter = 0.38;
+
+// The longest blur, a share of the screen, so the fastest part of a turn still reads.
+nosave noarchive float fproll_blur_most = 0.10;
+
+// Console readout: each press, refusal, start and end, and every tic of a roll with its turn, height, speed and view.
+nosave noarchive bool fproll_debug = false;

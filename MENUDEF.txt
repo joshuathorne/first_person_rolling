@@ -1,0 +1,19 @@
+AddOptionMenu "OptionsMenu"
+{
+	Submenu "$FPROLL_MENU", "FPRollMenu"
+}
+
+// Row help is $<LABEL>_TIP in LANGUAGE (PDA SETTINGS, TipFor); a MENUDEF Tooltip fails GZDoom 4.12.2.
+OptionMenu "FPRollMenu"
+{
+	Title "$FPROLL_TITLE"
+
+	Control "$FPROLL_KEY", "fproll"
+	StaticText ""
+	Option "$FPROLL_ENABLED", "fproll_enabled", "OnOff"
+	Option "$FPROLL_AIR", "fproll_air", "OnOff"
+	Option "$FPROLL_TURNAROUND", "fproll_turnaround", "OnOff"
+	Option "$FPROLL_BT_SHOOT", "fproll_bt_shoot", "OnOff"
+	Option "$FPROLL_DODGE", "fproll_dodge", "OnOff"
+	Option "$FPROLL_BLUR", "fproll_blur", "OnOff"
+}

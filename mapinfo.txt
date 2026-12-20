@@ -1,0 +1,5 @@
+// An unlisted handler compiles and never runs.
+GameInfo
+{
+	AddEventHandlers = "FPRoll_Handler"
+}

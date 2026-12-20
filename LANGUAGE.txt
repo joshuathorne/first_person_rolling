@@ -1,0 +1,25 @@
+[enu default]
+
+FPROLL_MENU = "First Person Rolling";
+FPROLL_TITLE = "First Person Rolling";
+
+FPROLL_KEY = "Roll";
+FPROLL_KEY_TIP = "Rolls the way you are moving: forward or back head over heels, left or right sideways. No movement key held: forward.";
+
+FPROLL_ENABLED = "First Person Rolling";
+FPROLL_ENABLED_TIP = "Off: the Roll key does nothing.";
+
+FPROLL_AIR = "Flip In The Air";
+FPROLL_AIR_TIP = "The Roll key in midair flips you over in the same direction.";
+
+FPROLL_TURNAROUND = "Back Flip Turns Around";
+FPROLL_TURNAROUND_TIP = "The back flip turns you around to face the way you flip. Back with Left or Right turns that way. Off: you land facing where you started.";
+
+FPROLL_BT_SHOOT = "Shoot In Bullet Time";
+FPROLL_BT_SHOOT_TIP = "In Bullet Time X's slow motion: side rolls keep your gun up, and the back flip raises it while you look out at the room, upside down included. Shots go where you look. The forward roll keeps the gun down.";
+
+FPROLL_DODGE = "Untouchable Mid-Roll";
+FPROLL_DODGE_TIP = "You take no damage through the middle of a roll.";
+
+FPROLL_BLUR = "Motion Blur";
+FPROLL_BLUR_TIP = "The picture blurs along a roll's turn, most at its fastest. The HUD stays sharp.";

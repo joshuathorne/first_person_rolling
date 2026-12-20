@@ -1,0 +1,7 @@
+version "4.12"
+
+// First Person Rolling: a key that rolls the player the way they are moving. Forward and back go head over heels, Left and
+// Right roll sideways, and in the air the same key flips. Engine classes only; Project Brutality's tokens resolve
+// by name at run time.
+#include "zscript/first_person_rolling/roll.zs"
+#include "zscript/first_person_rolling/guide.zs"

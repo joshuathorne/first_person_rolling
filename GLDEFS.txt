@@ -1,0 +1,13 @@
+// The roll's motion blur, a post-process pass over the 3D scene; the HUD draws after it. FPRoll_Handler.RenderOverlay
+// enables it for the console player's roll and sets the turn and the projection each frame.
+HardwareShader PostProcess scene
+{
+	Name "FPRollBlur"
+	Shader "shaders/fproll_blur.fp" 330
+	// The camera's turn over the shutter, radians about its own axes: forward, left, up.
+	Uniform vec3 omega
+	// Half the view's height as a tangent, view width over scene height, view center height.
+	Uniform vec3 proj
+	// The longest blur, a share of the screen.
+	Uniform float most
+}

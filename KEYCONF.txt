@@ -1,0 +1,7 @@
+// The roll key, sent to FPRoll_Handler.NetworkProcess. PB's own KEYCONF binds Alt to its dash; defaultbind skips a
+// bound key and a command that already has one (gzdoom-rt c_bind.cpp:535-545), so Alt goes to the roll only where it
+// is free.
+addkeysection "$FPROLL_TITLE" fproll
+addmenukey "$FPROLL_KEY" fproll
+alias fproll "netevent fproll"
+defaultbind Alt fproll
