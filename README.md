@@ -21,14 +21,14 @@ Roll in first person: head over heels forward or back, sideways to the left or r
 
 - Your gun tucks away as a roll starts and is back up 0.13 s before it ends. While it is down, the trigger does nothing.
 - An attack pressed while the gun is tucked waits for the roll's end: Kick, Quick Melee, Attack, Alt Attack, and under Project Brutality your Equipment (grenades). With GloryKills, its Crucible, Flame Belch, Ice Bomb and Blood Punch wait the same way.
-- Once a roll is half done, a waiting attack makes it finish within 0.11 s, and the attack comes out as you rise.
+- Once a quarter of a roll is done, a waiting attack makes it finish within 0.09 s, and the attack comes out as you rise: a kick pressed early in a roll lands 0.23 s after the press.
 - An attack out of a roll plays its windup 25% faster for its first 0.69 s: a grenade leaves your hand and a flame belch fires 0.11 s sooner than from standing.
 - With the gun already up late in a roll, the attack comes out at once and still counts as out of the roll.
 - A kick or punch out of a roll deals 75% more, throws the monster and holds it still for 0.11 s. GloryKills' Blood Punch gets no bonus.
 
 ## Tackle
 
-- Rolling into a monster hits it for 25 damage and knocks it back, with a thump and a jolt of the screen. A Dash Roll hits about 1.8 times as hard and shakes harder.
+- Rolling into a monster hits it for 25 damage and knocks it back, with a thump and a jolt of the screen. A Dash Roll hits about 1.8 times as hard, shakes harder, and knocks the monster down as a kick does: imps, pinkies and most soldiers go down; heavier monsters such as Barons stand.
 - Rolling into a barrel, lamp or other solid object bumps it with a lighter knock.
 
 ## Rumble
@@ -38,7 +38,7 @@ Roll in first person: head over heels forward or back, sideways to the left or r
 ## Bullet Time X
 
 - In Bullet Time X's slow motion the roll slows with you.
-- Side rolls keep your gun up, and the back flip raises it whenever you look out at the room, upside down included. Shots go where you look. The forward roll keeps the gun down.
+- Your gun stays up through every roll. Side rolls keep it up all the way. A forward roll, a back flip and a flip in the air raise it whenever you look out at the room, upside down included, and shots go where you look.
 
 ## Dash moves
 

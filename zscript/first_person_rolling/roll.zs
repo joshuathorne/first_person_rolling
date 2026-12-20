@@ -340,8 +340,8 @@ class FPRoll_Roll play
 	double gunDown;
 	State restFrom;
 
-	// Bullet time: `shooting` keeps a side roll's gun up and lifts the back flip's while it looks out; `aiming` (the back
-	// flip) carries the turn in the pawn's own yaw and pitch so shots go where the camera looks. The body's angles are
+	// Bullet time: `shooting` keeps a side roll's gun up and lifts a head-over-heels roll's while it looks out; `aiming`
+	// (forward roll and back flip) carries the turn in the pawn's own yaw and pitch so shots go where the camera looks. The body's angles are
 	// the player's own, mouse included; aimYaw/aimPitch are the last ones written into the pawn.
 	bool shooting;
 	bool aiming;
@@ -482,7 +482,7 @@ class FPRoll_Roll play
 
 		if (aiming)
 		{
-			// The bullet-time back flip carries its yaw and pitch in the pawn's own aim (Aim); the view keeps the roll.
+			// A bullet-time head-over-heels roll carries its yaw and pitch in the pawn's own aim (Aim); the view keeps the roll.
 			flipped = aimFlipped;
 			roll = flipped ? 180.0 : 0.0;
 		}
@@ -636,9 +636,11 @@ class FPRoll_Roll play
 		lastFlipped = false;
 		lastRoll = 0;
 
-		// Bullet time is the player slowed by Bullet Time X; a forward roll keeps its gun down regardless.
-		shooting = slow > 1.0 && kind != RK_FORWARD && Setting(p, 'fproll_bt_shoot');
-		aiming = shooting && kind == RK_BACK;
+		// Bullet time is the player slowed by Bullet Time X: every roll raises the gun (owner, 2026-12-19: "I specifically
+		// wanted to raise the weapon during a roll in bullet time"). Head over heels, forward or back, on the ground or
+		// in the air, aims where the camera looks.
+		shooting = slow > 1.0 && Setting(p, 'fproll_bt_shoot');
+		aiming = shooting && (kind == RK_FORWARD || kind == RK_BACK);
 		bodyYaw = pawn.angle;
 		bodyPitch = pawn.pitch;
 		aimYaw = pawn.angle;
@@ -1353,7 +1355,14 @@ class FPRoll_Roll play
 				mo.Vel.Z += fproll_ram_lift;
 			}
 
-			Note(String.Format("tackle: %s, %d damage at %.1f a tic", mo.GetClassName(), damage, speed));
+			// A Dash Roll knocks down as a kick does: the monster's own pain chance for 'Kick' and its Pain.Kick state,
+			// Project Brutality's knockdown (IMPS.dec Pain.Kick: IsDown, a throw, GetUp). The damage stays the tackle's.
+			bool down = false;
+
+			if (dashed && fproll_ram_knock && mo && !mo.bDestroyed && mo.health > 0)
+				down = mo.TriggerPainChance('Kick');
+
+			Note(String.Format("tackle: %s, %d damage at %.1f a tic%s", mo.GetClassName(), damage, speed, down ? ", knocked down" : ""));
 		}
 
 		// Once a tic: the hit's sound (its rumble with it, SNDINFO) and a jolt growing with the speed, a Dash Roll's
@@ -1391,7 +1400,7 @@ class FPRoll_Roll play
 		p.cheats |= CF_INTERPVIEW;
 	}
 
-	// The bullet-time back flip: P_PlayerThink turned the written aim by this tic's mouse; that turn goes to the body.
+	// A bullet-time head-over-heels roll: P_PlayerThink turned the written aim by this tic's mouse; that turn goes to the body.
 	// Past straight up or down the aim's pitch runs against the body's (Aim writes 180 - P), so it carries back negated.
 	private void Absorb(PlayerInfo p)
 	{
@@ -1401,7 +1410,7 @@ class FPRoll_Roll play
 		bodyPitch = clamp(bodyPitch + (aimFlipped ? -dp : dp), p.MinPitch, p.MaxPitch);
 	}
 
-	// The bullet-time back flip's camera direction, written into the pawn's own angle and pitch, so hitscan and missiles
+	// A bullet-time head-over-heels roll's camera direction, written into the pawn's own angle and pitch, so hitscan and missiles
 	// go where the camera looks: the head-over-heels turn's yaw and pitch as Late would write them, past straight up or
 	// down turned about (yaw + 180, pitch 180 - P); Late keeps the image's 180 roll. CF_INTERPVIEW interpolates the pawn's
 	// angles (gzdoom-rt r_utility.cpp:460-472).
@@ -1486,7 +1495,7 @@ class FPRoll_Roll play
 	// The gun drops `gunDown` times fproll_gun_drop below wherever the weapon puts it this tic: PB sets the weapon layer's
 	// offset every tic, a raise or lower steps it (gzdoom-view-handoff), so a y that differs from the last write is the
 	// new base. oldy carries the last write so the drop interpolates. gunDown follows the roll's share outside bullet
-	// time; in it a side roll keeps the gun up and the back flip lifts it while the camera looks out, within
+	// time; in it a side roll keeps the gun up and a head-over-heels roll lifts it while the camera looks out, within
 	// fproll_aim_pitch of level, fully down fproll_aim_band past that, moving fproll_gun_rate a tic in the player's time.
 	// Across a dash's join the gun stays down: it goes back down over DASH_EASE tics from the dash and starts the next
 	// roll down.
@@ -1504,7 +1513,7 @@ class FPRoll_Roll play
 		}
 		else
 		{
-			double want = kind == RK_BACK ? Ease((abs(aimPitch + basePitch) - fproll_aim_pitch) / max(1.0, fproll_aim_band)) : 0.0;
+			double want = aiming ? Ease((abs(aimPitch + basePitch) - fproll_aim_pitch) / max(1.0, fproll_aim_band)) : 0.0;
 			double step = fproll_gun_rate / Slowdown(pawn);
 			gunDown = clamp(want, gunDown - step, gunDown + step);
 		}

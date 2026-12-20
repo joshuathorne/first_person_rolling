@@ -37,7 +37,7 @@ class FPRoll_Guide : Service
 		double safe = from && to ? max(0.0, to.GetFloat() - from.GetFloat()) * length : 0;
 		bool strike = On('fproll_strike');
 
-		return "HEAD;FIRST PERSON ROLLING"
+		return "HEAD;FIRST PERSON ROLLING|MEDIA;LEFT"
 			.. "|NOTE;To understand a sick mind, you must become sick yourself."
 			.. (On('fproll_enabled') ? "" : "|NOTE;Switched off. Options, First Person Rolling.")
 			.. String.Format("|TEXT;Rolls the way you are moving, %.2f s a roll. Mid-roll you stand half as tall.", length)
@@ -58,9 +58,10 @@ class FPRoll_Guide : Service
 			.. (On('fproll_ram') && ram ? String.Format("|TEXT;Tackle: rolling into a monster deals %d damage and knocks it back.", ram.GetInt()) : "")
 			.. (On('fproll_dodge') ? String.Format("|TEXT;No damage for %.2f s mid-roll.", safe) : "")
 			.. (slowmo ? "|TEXT;Bullet Time X: the roll slows with you." : "")
-			.. (slowmo && On('fproll_bt_shoot') ? "|TEXT;Bullet Time X: side rolls keep the gun up and the back flip raises it while you look out, upside down included. Shots go where you look. The forward roll keeps the gun down." : "")
+			.. (slowmo && On('fproll_bt_shoot') ? "|TEXT;Bullet Time X: every roll keeps the gun up. Side rolls keep it up all the way; head-over-heels rolls raise it while you look out, upside down included. Shots go where you look." : "")
 			.. DashLines()
-			.. "|LINK;Settings=FPRollMenu";
+			.. "|LINK;Settings=FPRollMenu"
+			.. "|VIDEO;clips/rolls.ivf";
 	}
 
 	// The Dash Roll, while the Dash module is loaded (its Dash_Service, by name through a variable) and its Dash Roll is on:
@@ -72,10 +73,12 @@ class FPRoll_Guide : Service
 		if ((class<Object>)(dash) == null || !On('dash_roll'))
 			return "";
 
+		let chain = CVar.FindCVar('fproll_chain_most');
+
 		return "|MOVE;Dash roll=[fproll], [fproll]"
 			.. (On('dash_strike') ? "|MOVE;Dash roll kick=[fproll], [fproll] -> [+user4]" : "")
-			.. "|TEXT;Dash Roll: Roll again mid-roll spends a dash charge and runs straight into another roll."
-			.. (On('dash_strike') ? "|TEXT;A kick or punch out of a Dash Roll hits as hard as a dropkick, plus the roll's bonus." : "");
+			.. String.Format("|TEXT;Dash Roll: Roll again mid-roll spends a dash charge and runs straight into another roll, %d rolls a chain at most.", chain ? chain.GetInt() : 3)
+			.. (On('dash_strike') ? "|TEXT;A kick or punch out of a Dash Roll hits as hard as a dropkick, plus the roll's bonus. A Dash Roll's tackle knocks monsters down as a kick does." : "");
 	}
 
 	// A switch as this machine sees it: the console player's own for a user setting, the host's for a server one.
