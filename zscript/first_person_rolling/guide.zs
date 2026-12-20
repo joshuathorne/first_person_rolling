@@ -14,37 +14,74 @@ class FPRoll_Guide : Service
 		return "";
 	}
 
-	// The roll reads the movement keys as PB aims its dash, so each direction is its key held with Roll.
+	// The roll reads the movement keys as PB aims its dash, so each direction is its key held with Roll. The first line
+	// is the owner's. With the Dash module, its Dash Roll too (DashLines); Dash's other moves are its own page.
 	private ui String Page()
 	{
-		PlayerInfo p = players[consoleplayer];
-		let on = CVar.GetCVar('fproll_enabled', p);
-		let air = CVar.GetCVar('fproll_air', p);
-		let about = CVar.GetCVar('fproll_turnaround', p);
-		let shoot = CVar.GetCVar('fproll_bt_shoot', p);
-
-		// Bullet Time X by its handler's class, looked up at run time through a variable (slide_dash guide.zs).
+		// Bullet Time X by its handler's class and Project Brutality by its dash token, looked up at run time through a
+		// variable: a class literal fails the load without them. PB's kick is +user4, its quick melee +user2, its
+		// equipment +user1 (PB KEYCONF).
 		Name btx = 'BulletTime';
+		Name dashed = 'PlayerDashed';
 		bool slowmo = (class<Object>)(btx) != null;
-		let dodge = CVar.FindCVar('fproll_dodge');
+		bool pb = (class<Object>)(dashed) != null;
+
 		let tics = CVar.FindCVar('fproll_tics');
 		let from = CVar.FindCVar('fproll_dodge_from');
 		let to = CVar.FindCVar('fproll_dodge_to');
+		let ram = CVar.FindCVar('fproll_ram_damage');
+		let bonus = CVar.FindCVar('fproll_strike_bonus');
+		let haste = CVar.FindCVar('fproll_strike_haste');
 
 		double length = tics ? tics.GetInt() / double(TICRATE) : 0;
 		double safe = from && to ? max(0.0, to.GetFloat() - from.GetFloat()) * length : 0;
+		bool strike = On('fproll_strike');
 
 		return "HEAD;FIRST PERSON ROLLING"
-			.. (on && on.GetBool() ? "" : "|NOTE;Switched off. Options, First Person Rolling.")
+			.. "|NOTE;To understand a sick mind, you must become sick yourself."
+			.. (On('fproll_enabled') ? "" : "|NOTE;Switched off. Options, First Person Rolling.")
 			.. String.Format("|TEXT;Rolls the way you are moving, %.2f s a roll. Mid-roll you stand half as tall.", length)
 			.. "|MOVE;Forward roll=[fproll]"
 			.. "|MOVE;Back flip=[+back] + [fproll]"
 			.. "|MOVE;Roll left=[+moveleft] + [fproll]"
 			.. "|MOVE;Roll right=[+moveright] + [fproll]"
-			.. (about && about.GetBool() ? "|TEXT;The back flip turns you around." : "")
-			.. (air && air.GetBool() ? "|TEXT;In the air: a flip." : "")
-			.. (dodge && dodge.GetBool() ? String.Format("|TEXT;No damage for %.2f s mid-roll.", safe) : "")
-			.. (slowmo && shoot && shoot.GetBool() ? "|TEXT;Bullet Time X: shoot mid-roll where you look. Forward rolls keep the gun down." : "")
+			.. (strike && pb ? "|MOVE;Kick out of a roll=[fproll] -> [+user4]" : "")
+			.. (strike && pb ? "|MOVE;Quick melee out of a roll=[fproll] -> [+user2]" : "")
+			.. (strike && pb ? "|MOVE;Grenade out of a roll=[fproll] -> [+user1]" : "")
+			.. (strike ? "|MOVE;Attack out of a roll=[fproll] -> [+attack]" : "")
+			.. (strike ? String.Format("|TEXT;Attack queueing: an attack pressed mid-roll waits. The roll finishes fast and the attack comes out as you rise, its windup %d%% faster.",
+									   haste ? int(haste.GetFloat() * 100 + 0.5) : 0) : "")
+			.. (strike && pb ? "|TEXT;Kicks, quick melee, grenades and GloryKills' Crucible, Flame Belch, Ice Bomb and Blood Punch all queue." : "")
+			.. (strike && bonus ? String.Format("|TEXT;A kick or punch out of a roll deals %d%% more and throws.", int(bonus.GetFloat() * 100 + 0.5)) : "")
+			.. (On('fproll_turnaround') ? "|TEXT;The back flip turns you around." : "")
+			.. (On('fproll_air') ? "|TEXT;In the air: a flip." : "")
+			.. (On('fproll_ram') && ram ? String.Format("|TEXT;Tackle: rolling into a monster deals %d damage and knocks it back.", ram.GetInt()) : "")
+			.. (On('fproll_dodge') ? String.Format("|TEXT;No damage for %.2f s mid-roll.", safe) : "")
+			.. (slowmo ? "|TEXT;Bullet Time X: the roll slows with you." : "")
+			.. (slowmo && On('fproll_bt_shoot') ? "|TEXT;Bullet Time X: side rolls keep the gun up and the back flip raises it while you look out, upside down included. Shots go where you look. The forward roll keeps the gun down." : "")
+			.. DashLines()
 			.. "|LINK;Settings=FPRollMenu";
+	}
+
+	// The Dash Roll, while the Dash module is loaded (its Dash_Service, by name through a variable) and its Dash Roll is on:
+	// the move belongs to rolling, so this page names it.
+	private ui String DashLines()
+	{
+		Name dash = 'Dash_Service';
+
+		if ((class<Object>)(dash) == null || !On('dash_roll'))
+			return "";
+
+		return "|MOVE;Dash roll=[fproll], [fproll]"
+			.. (On('dash_strike') ? "|MOVE;Dash roll kick=[fproll], [fproll] -> [+user4]" : "")
+			.. "|TEXT;Dash Roll: Roll again mid-roll spends a dash charge and runs straight into another roll."
+			.. (On('dash_strike') ? "|TEXT;A kick or punch out of a Dash Roll hits as hard as a dropkick, plus the roll's bonus." : "");
+	}
+
+	// A switch as this machine sees it: the console player's own for a user setting, the host's for a server one.
+	private ui static bool On(Name option)
+	{
+		let cv = CVar.FindCVar(option);
+		return cv && cv.GetBool();
 	}
 }

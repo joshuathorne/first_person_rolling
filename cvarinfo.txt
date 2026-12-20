@@ -11,6 +11,39 @@ user bool fproll_turnaround = true;
 // shooting where the camera looks.
 user bool fproll_bt_shoot = true;
 
+// Whether monsters a ground roll runs into take a hit and fly back. It changes the game's balance, so the host decides.
+server bool fproll_ram = true;
+
+// The tackle: fproll_ram_damage at the plain roll's push (scaled by speed, so a dash hits about 1.8 times as hard), within
+// fproll_ram_reach map units of touching after the tic's push, thrown fproll_ram_thrust map units a tic along the heading
+// (a 100-mass body; lighter fly farther) and lifted fproll_ram_lift.
+server noarchive int fproll_ram_damage = 25;
+server noarchive float fproll_ram_reach = 6.0;
+server noarchive float fproll_ram_thrust = 10.0;
+server noarchive float fproll_ram_lift = 3.0;
+
+// Whether Kick, Quick Melee, Fire or AltFire pressed mid-roll waits for the roll's end and comes out of it.
+user bool fproll_strike = true;
+
+// The strike out of a roll: past fproll_strike_from of the roll a waiting strike hurries the turn up within
+// fproll_strike_finish tics (0.11 s). Its window, fproll_strike_window tics, gives each monster's first hit
+// fproll_strike_bonus more damage, a throw of fproll_strike_thrust map units a tic (a 100-mass body) and fproll_strike_lift
+// up, its frame held fproll_strike_stop tics, and a field-of-view punch of fproll_strike_fov degrees.
+server noarchive float fproll_strike_from = 0.5;
+server noarchive int fproll_strike_finish = 4;
+server noarchive int fproll_strike_window = 18;
+server noarchive float fproll_strike_bonus = 0.75;
+server noarchive float fproll_strike_thrust = 14.0;
+server noarchive float fproll_strike_lift = 4.0;
+server noarchive int fproll_strike_stop = 4;
+server noarchive float fproll_strike_fov = 8.0;
+
+// A strike out of a roll runs its animation fproll_strike_haste faster (an extra tic that share of the time) for its
+// first fproll_strike_haste_tics tics: the windup of a grenade, a flame belch (11 tics to the flame) or a crucible (25 to
+// the blade).
+server noarchive float fproll_strike_haste = 0.25;
+server noarchive int fproll_strike_haste_tics = 24;
+
 // Whether the middle of a roll takes no damage, from fproll_dodge_from to fproll_dodge_to of its length. It changes the
 // game's balance, so the host decides.
 server bool fproll_dodge = true;

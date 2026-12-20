@@ -41,10 +41,13 @@ class FPRoll_Handler : EventHandler
 		rolls[e.Player].Ask();
 	}
 
+	// Every player in the game has one, so a punch after PB's dash hits hard before the first roll.
 	override void WorldTick()
 	{
 		for (int n = 0; n < MAXPLAYERS; n++)
 		{
+			if (!rolls[n] && playeringame[n])
+				rolls[n] = FPRoll_Roll.Make(n);
 			if (rolls[n])
 				rolls[n].Tick();
 		}
@@ -119,6 +122,20 @@ class FPRoll_Handler : EventHandler
 		}
 	}
 
+	// A strike out of a roll or a dashed punch or kick lands: the roll of the player who dealt it decides its impact.
+	override void WorldThingDamaged(WorldEvent e)
+	{
+		let source = e.DamageSource;
+
+		if (!source || !source.player)
+			return;
+
+		int n = source.PlayerNumber();
+
+		if (n >= 0 && n < MAXPLAYERS && rolls[n])
+			rolls[n].Impact(e);
+	}
+
 	override void PlayerDisconnected(PlayerEvent e)
 	{
 		int n = e.PlayerNumber;
@@ -155,14 +172,57 @@ class FPRoll_Roll play
 		RK_RIGHT
 	}
 
+	// A strike waiting for the roll's end: PB's kick (Kick, +user4), PB's quick melee (+user2; GloryKills' blood punch
+	// with its five tokens), the weapon's Fire or AltFire, PB's equipment (+user1, a grenade), GloryKills' shoulder
+	// cannon (flame belch, ice bomb) and its crucible.
+	enum EStrike
+	{
+		SK_NONE,
+		SK_KICK,
+		SK_QUICK,
+		SK_FIRE,
+		SK_ALTFIRE,
+		SK_EQUIP,
+		SK_CANNON,
+		SK_CRUCIBLE
+	}
+
+	// PB's equipment layers (BaseWeapon.zc: A_Overlay(-89, "UseEquipment"), PSP_EQUIPMENTLAYER = -90, :213).
+	const PB_EQUIP_LAYER = -89;
+	const PB_EQUIPMENT_LAYER = -90;
+
+	// GloryKills' keys give tokens through ACS (KEYCONF puke 6000, 6003, 6005; Source/GloryChain.acs,
+	// EquipmentLanucher.acs). GK_EquipmentHandler's WorldTick, after this mod's, fires the shoulder cannon while
+	// DoShoulderCannon is held and the crucible on DoGloryMelee's rising edge, and skips a player holding CantDoAction
+	// (zscript/GloryKills/GK_EquipmentHandler.zsc).
+	const CANNON_TOKEN = "DoShoulderCannon";
+	const GLORY_TOKEN = "DoGloryMelee";
+	const CANT_TOKEN = "CantDoAction";
+
+	// PB's kick and quick-melee layers (BaseWeapon.zc: A_LegOverlay(-999, "DoKick"), PSP_QUICKMELEE = -998).
+	const PB_KICK_LAYER = -999;
+	const PB_QUICK_LAYER = -998;
+
+	// The strike's camera jolt, in tics.
+	const STRIKE_SHAKE_TICS = 6;
+
 	// Other mods' tokens, through variables: a literal converts at compile time (actor.zs:921). PB's slide holds
 	// CanSlideKick (PlayerPawn.zc CSlideInitiator), a PB execution ExecutionToken, and a Meteor Smash its guard from
 	// the windup to after the landing (meteor_smash move.zs).
 	const SLIDE_TOKEN = "CanSlideKick";
+	const KICKING_TOKEN = "Kicking";
 	const EXECUTION_TOKEN = "ExecutionToken";
 	const SMASH_TOKEN = "MeteorSmash_Guard";
 
-	// The longest slowdown a roll stretches by: Bullet Time X's dodge slows the player 14 times (slide_dash dash.zs).
+	// PB's kick started while the kicker holds PlayerDashed is its drop kick (BaseWeapon_Melee.zsc DoKick), which hits as
+	// ExtremePunches (MELEE.dec:1621-1649). Every PB kick and fist strike is a KickAttack (:1473, :1651); its quick melee
+	// swings a KnifeSwing (:1851).
+	const DASHED_TOKEN = "PlayerDashed";
+	const PB_STRIKE = "KickAttack";
+	const PB_KNIFE = "KnifeSwing";
+	const DROP_KICK_TYPE = "ExtremePunches";
+
+	// The longest slowdown a roll stretches by: Bullet Time X's dodge slows the player 14 times (its cvarinfo).
 	const MAX_SLOW = 16.0;
 
 	// A view offset under this many degrees or map units counts as none.
@@ -170,6 +230,13 @@ class FPRoll_Roll play
 
 	// Degrees short of 180 that set a roll offset's arc at a crossing through straight up (Late).
 	const CROSS_NUDGE = 0.01;
+
+	// Tics a dash takes to bring the eye and the gun back down for the join.
+	const DASH_EASE = 4.0;
+
+	// The tackle's search past touching, and the mass its knockback is sized for (Actor's default Mass is 100).
+	const RAM_LOOK = 64.0;
+	const RAM_MASS = 100.0;
 
 	int n;
 	PlayerPawn pawn;
@@ -184,6 +251,10 @@ class FPRoll_Roll play
 	int length;
 	int kind;
 	bool ground;
+
+	// The roll's place in its chain (1, then 2 and on after dashes), and whether it started slowed by Bullet Time X.
+	int chainCount;
+	bool slowed;
 	Vector2 heading;
 	double fromSpeed;
 	double toSpeed;
@@ -194,6 +265,50 @@ class FPRoll_Roll play
 	// A back flip's turn about: the whole turn (180, its sign the side it turns to) and the share given so far.
 	double twist;
 	double twisted;
+
+	// The turn's curve (Curve): from (segAge, segFrom, segRate) to (length, 360, endRate).
+	int segAge;
+	double segFrom;
+	double segRate;
+	double endRate;
+
+	// A dash, granted by the Dash module: whether this roll runs on into the next (chainOut) or came from one
+	// (chainIn), the age it came at, the push it surged to and eases to (map units a tic, in the player's time), and
+	// whether this roll dashed or came from a dash.
+	bool chainIn;
+	bool chainOut;
+	int dashAge;
+	double surge;
+	double surgeEnd;
+	bool dashed;
+
+	// The monsters this roll has tackled.
+	Array<Actor> rammed;
+
+	// The tic the turn ends (length, or sooner once a strike hurries it), and the hurry: from what age and progress.
+	int endAge;
+	bool hurried;
+	int hurryAge;
+	double hurryFrom;
+
+	// A strike out of the roll: the one waiting (SK_*), then, once out, its window, the roll's heading it carries,
+	// the monsters it has hit, whether its impact played, and the weapon whose kick and quick melee the roll holds.
+	int strike;
+	int strikeUntil;
+	Vector2 strikeHeading;
+	Array<Actor> struck;
+	bool impactShown;
+	bool impacting;
+
+	// The haste of a strike out of a roll: its layers run an extra tic fproll_strike_haste of the time until hasteUntil,
+	// the share carried in hasteDue. Whether GloryKills' crucible key was held last tic, and whether the roll lent
+	// CantDoAction this tic.
+	int hasteUntil;
+	int hasteKind;
+	double hasteDue;
+	bool gloryWas;
+	bool cantLent;
+	Weapon heldWeapon;
 
 	// Each changed thing as the roll found it (base) and as it last wrote it (own).
 	double fullHeight;
@@ -235,16 +350,18 @@ class FPRoll_Roll play
 	{
 		let r = new("FPRoll_Roll");
 		r.n = n;
+		r.strikeUntil = -1;
 		return r;
 	}
 
 	// The turn's rates at a frame `frac` of a tic on, in degrees a tic: x head over heels (about the body's left), y the
-	// back flip's turn about (about the vertical), z a side roll (about the view's forward). The derivative of Ease,
-	// 6t(1 - t), over the roll's length; the turn about's over its share of the roll.
+	// back flip's turn about (about the vertical), z a side roll (about the view's forward). Rate is Curve's derivative;
+	// the turn about's is Ease's, 6u(1 - u), over its share of the roll.
 	clearscope Vector3 Spin(double frac)
 	{
-		double t = clamp((level.maptime - began + frac) / double(length), 0.0, 1.0);
-		double rate = 360.0 * 6.0 * t * (1.0 - t) / length * Sense(kind);
+		double age = level.maptime - began + frac;
+		double t = Progress(age);
+		double rate = Rate(age) * Sense(kind);
 		double about = 0;
 
 		if (twist != 0)
@@ -271,6 +388,16 @@ class FPRoll_Roll play
 	// WorldTick: the view fields back as the roll found them, then this tic of the roll, or a waiting press tried.
 	void Tick()
 	{
+		Step();
+
+		PlayerInfo p = players[n];
+
+		Haste(p);
+		gloryWas = pawn && Holds(pawn, GLORY_TOKEN);
+	}
+
+	private void Step()
+	{
 		Settle();
 
 		PlayerInfo p = players[n];
@@ -280,11 +407,22 @@ class FPRoll_Roll play
 			String why = Interrupted(p);
 
 			if (why != "")
+			{
 				Halt(why);
-			else
-				Advance(p);
+				return;
+			}
+
+			int age = level.maptime - began + 1;
+
+			if (asked)
+				TryDash(p, age);
+			Strikes(p, age);
+
+			Advance(p);
 			return;
 		}
+
+		pawn = p.mo;
 
 		if (!asked)
 			return;
@@ -307,6 +445,17 @@ class FPRoll_Roll play
 	// FPRoll_Late: this tic's camera, written after the players and their items have ticked.
 	void Late()
 	{
+		// CantDoAction lent for GloryKills' handler goes back before PB's handlers, in the next player tick, read it.
+		if (cantLent)
+		{
+			cantLent = false;
+
+			Name cant = CANT_TOKEN;
+
+			if (pawn)
+				pawn.TakeInventory(cant, 1);
+		}
+
 		if (!rolling || !pawn)
 			return;
 
@@ -438,7 +587,9 @@ class FPRoll_Roll play
 		End(why);
 	}
 
-	private void Start(PlayerInfo p)
+	// `chained`: a dash's run-on from the roll before, which keeps the gun resting and the eye low, starts turning at
+	// `inRate` degrees a tic, and keeps the surge's speed.
+	private void Start(PlayerInfo p, bool chained = false, double inRate = 0)
 	{
 		pawn = p.mo;
 		asked = false;
@@ -449,10 +600,23 @@ class FPRoll_Roll play
 		length = max(1, int(fproll_tics * slow + 0.5));
 		heading = Actor.AngleToVector(pawn.angle + Bearing(kind));
 
-		// A roll out of a run keeps the run's speed, up to fproll_speed_most.
+		// A roll out of a run keeps the run's speed, up to fproll_speed_most; out of a dash, up to its surge.
 		double along = pawn.Vel.XY dot heading;
-		fromSpeed = max(fproll_speed, min(along * slow, fproll_speed_most)) / slow;
+		fromSpeed = max(fproll_speed, min(along * slow, chained ? surge * slow : fproll_speed_most)) / slow;
 		toSpeed = fproll_speed_end / slow;
+
+		segAge = 0;
+		segFrom = 0;
+		segRate = chained ? inRate : 0;
+		endRate = 0;
+		chainIn = chained;
+		chainOut = false;
+		dashed = chained;
+		dashAge = 0;
+		rammed.Clear();
+		endAge = length;
+		hurried = false;
+		strike = SK_NONE;
 
 		fullHeight = pawn.FullHeight;
 		ownHeight = fullHeight;
@@ -475,29 +639,40 @@ class FPRoll_Roll play
 		aimYaw = pawn.angle;
 		aimPitch = pawn.pitch;
 		aimFlipped = false;
-		gunDown = 0;
 
-		PSprite gun = p.FindPSprite(PSP_WEAPON);
-		gunHeld = gun != null;
-		if (gun)
+		// A run-on keeps the gun where the roll before left it: down, its base and last write unchanged.
+		if (!chained)
 		{
-			gunBase = gun.y;
-			gunLast = gun.y;
+			gunDown = 0;
+
+			PSprite gun = p.FindPSprite(PSP_WEAPON);
+			gunHeld = gun != null;
+			if (gun)
+			{
+				gunBase = gun.y;
+				gunLast = gun.y;
+			}
 		}
 
 		// A back flip turns the player about, to the side of a strafe key held with Back, else to the left.
 		twist = kind == RK_BACK && Setting(p, 'fproll_turnaround') ? (p.cmd.sidemove > 0 ? -180.0 : 180.0) : 0.0;
 		twisted = 0;
 
+		// A run-on starts on the tic the roll before turns its last degree, so that tic is its age 0, turned 0: counted
+		// from age 1 it would skip the join's frame (measured: 34 degrees in one tic between tics of 17).
 		rolling = true;
 		viewHeld = false;
 		thudded = false;
-		began = level.maptime;
+		began = chained ? level.maptime + 1 : level.maptime;
+		chainCount = chained ? chainCount + 1 : 1;
+		slowed = slow > 1.0;
 
 		pawn.A_StartSound("fproll/whoosh", CHAN_AUTO, CHANF_OVERLAP);
-		Note(String.Format("%s roll %s: %d tics, speed %.1f to %.1f, turn about %.0f%s", KindName(kind),
+		Notify("fproll.roll", ground ? KindName(kind) : "air", chainCount, fromSpeed * slow);
+		Note(String.Format("%s roll %s: %d tics, speed %.1f to %.1f, turn about %.0f%s%s", KindName(kind),
 						   ground ? "on the ground" : "in the air", length, fromSpeed, toSpeed, twist,
-						   aiming ? ", bullet time: aims where it looks" : shooting ? ", bullet time: gun up" : ""));
+						   aiming ? ", bullet time: aims where it looks" : shooting ? ", bullet time: gun up" : "",
+						   chained ? String.Format(", chained in at %.1f a tic", inRate) : ""));
 
 		Advance(p);
 	}
@@ -505,9 +680,9 @@ class FPRoll_Roll play
 	private void Advance(PlayerInfo p)
 	{
 		int age = level.maptime - began + 1;
-		double t = min(1.0, age / double(length));
+		double t = Progress(age);
 
-		turn = 360.0 * Ease(t) * Sense(kind);
+		turn = Curve(age) * Sense(kind);
 
 		if (aiming)
 			Absorb(p);
@@ -516,15 +691,23 @@ class FPRoll_Roll play
 			Aim(p);
 
 		Tuck(p);
-		Push(t);
-		Gun(p, t);
+		double speed = Push(t, age);
+		Ram(speed);
+		Gun(p, t, age);
 		HoldFire(p, gunDown > fproll_fire_tuck);
 		Dodge(t);
 
 		// The eye drops toward fproll_eye over the floor and comes back up; in the air the tuck takes fproll_air_tuck of it.
+		// Across a dash's join it stays down: from the dash on for the roll that runs on, to mid-roll for the next.
+		double dip = sin(180.0 * t);
+		if (chainIn && t < 0.5)
+			dip = 1.0;
+		if (chainOut && t > 0.5)
+			dip = max(dip, Ease((age - dashAge) / DASH_EASE));
+
 		double eye = p.viewz - pawn.pos.z;
 		double depth = max(0.0, eye - fproll_eye) * (ground ? 1.0 : fproll_air_tuck);
-		dz = -depth * sin(180.0 * t);
+		dz = -depth * dip;
 
 		if (ground && !thudded && t >= fproll_thud_at && OnGround(pawn))
 		{
@@ -538,8 +721,599 @@ class FPRoll_Roll play
 							   restFrom ? ", gun resting" : "", pawn.bNODAMAGE ? ", untouchable" : "",
 							   aiming ? String.Format(", aim %.1f %.1f", Actor.Normalize180(aimYaw), aimPitch) : ""));
 
-		if (age >= length)
-			End("done");
+		if (age < endAge)
+			return;
+
+		// A dash roll runs straight on into the next, the way the keys point now, turning at the join's rate; a
+		// waiting strike comes out instead.
+		bool chain = chainOut && strike == SK_NONE;
+		double rate = endRate;
+
+		End(chain ? "dashed on" : strike != SK_NONE ? "into a strike" : "done", chain);
+
+		if (strike != SK_NONE)
+		{
+			LaunchStrike(p);
+			return;
+		}
+
+		if (!chain)
+			return;
+
+		restUntil = 0;
+		String why = Refusal(p);
+
+		if (why == "")
+			Start(p, true, rate);
+		else
+		{
+			HoldFire(p, false);
+			Note("dash run-on refused: " .. why);
+		}
+	}
+
+	// The turn so far, 0 to 360, at a roll age: a cubic Hermite from (segAge, segFrom, segRate) to (endAge, 360,
+	// endRate), turns in degrees and rates in degrees a tic. A plain roll is the smoothstep, still at both ends; a dash
+	// lays a new curve from where the turn is, at its rate, to a join that runs on into the next roll at endRate.
+	clearscope double Curve(double age)
+	{
+		double d = max(1.0, endAge - segAge);
+		double s = clamp((age - segAge) / d, 0.0, 1.0);
+		double s2 = s * s;
+		double s3 = s2 * s;
+
+		return (2 * s3 - 3 * s2 + 1) * segFrom + (s3 - 2 * s2 + s) * segRate * d + (3 * s2 - 2 * s3) * 360.0
+			+ (s3 - s2) * endRate * d;
+	}
+
+	// The turn's rate in degrees a tic at a roll age: Curve's derivative.
+	clearscope double Rate(double age)
+	{
+		double d = max(1.0, endAge - segAge);
+		double s = clamp((age - segAge) / d, 0.0, 1.0);
+		double s2 = s * s;
+
+		return ((6 * s2 - 6 * s) * segFrom + (3 * s2 - 4 * s + 1) * segRate * d + (6 * s - 6 * s2) * 360.0
+			+ (3 * s2 - 2 * s) * endRate * d) / d;
+	}
+
+	// Roll pressed again mid-roll: the Dash module decides and pays ("dash.ask.roll", its Dash_Service; Project
+	// Brutality's dash meter), and names the push to surge to and ease to by the join. The turn's curve then runs on into
+	// the next roll. One dash a roll; a press on the roll's first tic is the press that started it. Without the Dash
+	// module there is no dash.
+	private void TryDash(PlayerInfo p, int age)
+	{
+		if (chainOut || hurried || age < 2)
+			return;
+
+		if (!AskDash("dash.ask.roll", KindName(kind), chainCount + 1))
+		{
+			refused = "no dash";
+			return;
+		}
+
+		double slow = Slowdown(pawn);
+
+		segFrom = Curve(age);
+		segRate = Rate(age);
+		segAge = age;
+		endRate = 360.0 / length;
+		chainOut = true;
+		dashed = true;
+		dashAge = age;
+		surge = AskDashSpeed("dash.ask.rollspeed") / slow;
+		surgeEnd = AskDashSpeed("dash.ask.rollend") / slow;
+		asked = false;
+
+		Note(String.Format("dash at tic %d: turn %.1f at %.1f a tic, joins at %.1f, push %.1f to %.1f", age, segFrom, segRate,
+						   endRate, surge, surgeEnd));
+	}
+
+	// The roll's progress, 0 to 1, at an age: age over length, or once hurried, the rest of the way by endAge.
+	clearscope double Progress(double age)
+	{
+		if (!hurried)
+			return clamp(age / double(length), 0.0, 1.0);
+
+		return hurryFrom + (1.0 - hurryFrom) * clamp((age - hurryAge) / max(1.0, double(endAge - hurryAge)), 0.0, 1.0);
+	}
+
+	// A strike pressed while the gun is down waits for the roll's end, the latest press winning: Kick while the roll
+	// holds PB's kick (HoldMelee), Quick Melee where the weapon has PB's QuickMelee, Fire or AltFire. While the gun is up
+	// they act at once; a kick, a quick melee or a melee weapon's attack still lands as a strike out of the roll. Past
+	// fproll_strike_from of the roll a waiting strike hurries the turn. Button edges: G_Ticker keeps oldbuttons before it
+	// copies the new command (g_game.cpp:1278). True when a press waits.
+	private bool Strikes(PlayerInfo p, int age)
+	{
+		if (!Setting(p, 'fproll_strike'))
+			return false;
+
+		int fresh = p.cmd.buttons & ~p.oldbuttons;
+		bool down = gunDown > fproll_fire_tuck;
+		Weapon w = p.ReadyWeapon;
+		int pick = SK_NONE;
+
+		bool glory = pawn && Holds(pawn, GLORY_TOKEN);
+
+		// PB's kick, quick melee and equipment start from their own layers past the rest, held only while it rests
+		// (HoldMelee), so the roll keeps them only then.
+		if ((fresh & BT_USER4) && heldWeapon)
+			pick = SK_KICK;
+		else if ((fresh & BT_USER2) && heldWeapon && w.FindStateByString("QuickMelee"))
+			pick = SK_QUICK;
+		else if ((fresh & BT_USER1) && heldWeapon && w.FindStateByString("UseEquipment"))
+			pick = SK_EQUIP;
+		else if ((fresh & BT_ATTACK) && down)
+			pick = SK_FIRE;
+		else if ((fresh & BT_ALTATTACK) && down)
+			pick = SK_ALTFIRE;
+		else if (down && pawn && Holds(pawn, CANNON_TOKEN) && w && w.FindStateByString("FireShoulderCannon"))
+			pick = SK_CANNON;
+		else if (down && glory && !gloryWas && w && w.FindStateByString("GloryMelee"))
+			pick = SK_CRUCIBLE;
+
+		// The cannon's token waits with the roll; the crucible's press edge is kept from GloryKills' handler by lending
+		// CantDoAction until Late.
+		Name cannon = CANNON_TOKEN;
+		Name cant = CANT_TOKEN;
+
+		if (pick == SK_CANNON)
+			pawn.TakeInventory(cannon, 1);
+		if (pick == SK_CRUCIBLE && !pawn.FindInventory(cant))
+		{
+			pawn.GiveInventory(cant, 1);
+			cantLent = true;
+		}
+
+		if (pick != SK_NONE)
+		{
+			strike = pick;
+			Note(String.Format("strike %s waits, pressed at tic %d", StrikeName(pick), age));
+		}
+		else if (MeleePress(fresh, w))
+		{
+			OpenStrike();
+			String which = (fresh & BT_USER4) ? "kick" : (fresh & BT_USER2) ? "melee" : (fresh & BT_ATTACK) ? "fire" : "altfire";
+
+			if (dashed)
+				AskDash("dash.ask.strike", which, 0);
+			Notify("fproll.strike", which, dashed ? 1 : 0);
+			Note(String.Format("strike at once, the gun up, at tic %d", age));
+		}
+
+		if (strike != SK_NONE && !hurried && Progress(age) >= fproll_strike_from)
+			Hurry(age);
+
+		return pick != SK_NONE;
+	}
+
+	// Whether this tic's presses start a melee strike: PB's kick or quick melee, or a melee weapon's Fire or AltFire.
+	private play static bool MeleePress(int fresh, Weapon w)
+	{
+		if (!w)
+			return false;
+		if ((fresh & BT_USER4) && w.FindStateByString("DoKick") != null)
+			return true;
+		if ((fresh & BT_USER2) && w.FindStateByString("QuickMelee") != null)
+			return true;
+		return (fresh & (BT_ATTACK | BT_ALTATTACK)) && w.bMeleeWeapon;
+	}
+
+	// Opens a strike's impact window (Impact): fproll_strike_window tics, thrown along the roll's heading.
+	private void OpenStrike()
+	{
+		strikeUntil = level.maptime + int(fproll_strike_window * Slowdown(pawn) + 0.5);
+		strikeHeading = heading;
+		struck.Clear();
+		impactShown = false;
+	}
+
+	// The turn finishes within fproll_strike_finish tics from here: a new curve from where it is, at its rate, to 360
+	// at rest; a dash's run-on gives way to the strike.
+	private void Hurry(int age)
+	{
+		double from = Curve(age);
+		double rate = Rate(age);
+
+		hurryFrom = Progress(age);
+		hurryAge = age;
+		hurried = true;
+		endAge = min(endAge, age + max(1, int(fproll_strike_finish * Slowdown(pawn) + 0.5)));
+		segFrom = from;
+		segRate = rate;
+		segAge = age;
+		endRate = 0;
+		chainOut = false;
+
+		Note(String.Format("hurry at tic %d: turn %.1f at %.1f a tic, up by tic %d", age, from, rate, endAge));
+	}
+
+	// The waiting strike, the tic the roll ends: PB's kick and quick melee start as PB's own handlers start them
+	// (BaseWeapon.zc KickHandler_Overlay, :589-595, and the ready loop, :566-567); Fire and AltFire as the engine fires
+	// (PlayerPawn.FireWeapon). A kick, a quick melee or a melee weapon's attack opens the impact window; out of a dashed
+	// roll the dash strike's window too, and the kick is PB's drop kick: DoKick goes there while the kicker holds
+	// PlayerDashed, which the roll lends for DoKick's instant first frames (SetPSprite runs them at once).
+	private void LaunchStrike(PlayerInfo p)
+	{
+		int which = strike;
+		strike = SK_NONE;
+
+		Weapon w = p.ReadyWeapon;
+
+		if (!w || pawn.health <= 0)
+			return;
+
+		// Out of a dash roll the Dash module opens its dash strike; for a kick it may ask for PB's drop kick.
+		bool melee = false;
+		bool hard = dashed && AskDash("dash.ask.strike", NoticeName(which), 1) != 0;
+
+		if (which == SK_KICK)
+		{
+			State kick = w.FindStateByString("DoKick");
+
+			if (!kick)
+				return;
+
+			Name dashToken = DASHED_TOKEN;
+			bool lend = hard && !pawn.FindInventory(dashToken);
+
+			if (lend)
+				pawn.GiveInventory(dashToken, 1);
+
+			w.A_SetUserVar('usingKick', 1);
+			p.SetPSprite(PB_KICK_LAYER, kick);
+
+			if (lend)
+				pawn.TakeInventory(dashToken, 1);
+
+			PSprite leg = p.FindPSprite(PB_KICK_LAYER);
+
+			if (leg)
+			{
+				leg.bAddWeapon = false;
+				leg.bAddBob = false;
+				leg.bPlayerTranslated = true;
+			}
+			melee = true;
+		}
+		else if (which == SK_QUICK)
+		{
+			State swing = w.FindStateByString("QuickMelee");
+
+			if (!swing)
+				return;
+
+			w.A_SetUserVar('usingMelee', 1);
+			p.SetPSprite(PB_QUICK_LAYER, swing);
+			melee = true;
+		}
+		else if (which == SK_FIRE)
+		{
+			pawn.FireWeapon(null);
+			melee = w.bMeleeWeapon;
+		}
+		else if (which == SK_ALTFIRE)
+		{
+			pawn.FireWeaponAlt(null);
+			melee = w.bMeleeWeapon;
+		}
+		else if (which == SK_EQUIP)
+		{
+			// As PB's handler starts it (BaseWeapon.zc:516-519).
+			State use = w.FindStateByString("UseEquipment");
+
+			if (use)
+				p.SetPSprite(PB_EQUIP_LAYER, use);
+		}
+		else if (which == SK_CANNON)
+		{
+			// GloryKills' handler fires it later this tic.
+			Name cannon = CANNON_TOKEN;
+			pawn.GiveInventory(cannon, 1);
+		}
+		else if (which == SK_CRUCIBLE)
+		{
+			// As GloryKills' handler starts it; a key let go mid-roll swings as soon as the blade is out (HoldCrucible).
+			State glory = w.FindStateByString("GloryMelee");
+
+			if (glory)
+				p.SetPSprite(PSP_WEAPON, glory);
+		}
+
+		hasteUntil = level.maptime + int(fproll_strike_haste_tics * Slowdown(pawn) + 0.5);
+		hasteKind = which;
+		hasteDue = 0;
+
+		if (melee)
+			OpenStrike();
+
+		Notify("fproll.strike", NoticeName(which), dashed ? 1 : 0);
+		Note(String.Format("strike %s out of the roll%s", StrikeName(which), melee ? ", impact window open" : ""));
+	}
+
+	// A strike's first hit on each monster, from the handler's WorldThingDamaged: fproll_strike_bonus more damage, a throw
+	// along the roll's heading and away from the player, the monster's frame held fproll_strike_stop tics, and once a
+	// strike the impact sound, a camera jolt and a field-of-view punch the engine eases back (PlayerPawn.CheckFOV). The
+	// Dash module may raise the hit's base first ("dash.ask.base": a dash strike does at least a drop kick's damage,
+	// as ExtremePunches), and the bonus applies on top. A PB death can delete the monster inside DamageMobj (meteor_smash
+	// CLAUDE.md).
+	void Impact(WorldEvent e)
+	{
+		if (impacting || !pawn || e.DamageSource != pawn)
+			return;
+
+		Actor mo = e.Thing;
+
+		if (!mo || !mo.bISMONSTER)
+			return;
+
+		if (level.maptime > strikeUntil || struck.Find(mo) != struck.Size())
+			return;
+
+		struck.Push(mo);
+
+		if (!impactShown)
+		{
+			impactShown = true;
+			pawn.A_StartSound("fproll/strike", CHAN_AUTO, CHANF_OVERLAP);
+			pawn.A_QuakeEx(2, 2, 2, STRIKE_SHAKE_TICS, 0, 1, "", QF_SCALEDOWN, rollintensity: 0.6);
+
+			PlayerInfo p = pawn.player;
+
+			if (p && p.FOV == p.DesiredFOV)
+				p.FOV = p.DesiredFOV - fproll_strike_fov;
+		}
+
+		if (mo.bDestroyed || mo.health <= 0)
+			return;
+
+		// The sums run in the strike's own damage. The monster's factors and PB's scaling then apply to the extra as they
+		// did to the hit (measured on PB's baron: a jab's 16 landed as 30, an extra 70 as 132).
+		Name what = mo.GetClassName();
+		int raw = RawDamage(e.Inflictor, e.Damage);
+		String inflictor = "";
+
+		if (e.Inflictor)
+			inflictor = e.Inflictor.GetClassName();
+
+		int base = max(raw, AskDash("dash.ask.base", inflictor, raw, n, mo));
+		bool hard = base > raw;
+		int extra = int(base * (1.0 + fproll_strike_bonus) + 0.5) - raw;
+		Name damageKind = e.DamageType;
+
+		if (hard)
+			damageKind = DROP_KICK_TYPE;
+
+		if (extra > 0)
+		{
+			impacting = true;
+			mo.DamageMobj(pawn, pawn, extra, damageKind);
+			impacting = false;
+		}
+
+		if (mo.bDestroyed || mo.health <= 0)
+		{
+			Note(String.Format("%s finished %s: %d landed of %d, +%d %s", hard ? "dash strike" : "strike", what, e.Damage, raw, extra,
+							   damageKind));
+			return;
+		}
+
+		if (!mo.bDONTTHRUST)
+		{
+			Vector2 away = pawn.Vec2To(mo);
+			Vector2 dir = strikeHeading;
+
+			if (away.Length() > 0.01)
+				dir = away.Unit() + strikeHeading;
+			if (dir.Length() > 0.01)
+				dir = dir.Unit();
+
+			mo.Vel.XY += dir * fproll_strike_thrust * RAM_MASS / max(RAM_MASS / 4, mo.Mass);
+			mo.Vel.Z += fproll_strike_lift;
+		}
+
+		if (mo.tics > 0)
+			mo.tics += int(fproll_strike_stop * Slowdown(pawn) + 0.5);
+
+		Note(String.Format("%s hit %s: %d landed of %d, +%d %s", hard ? "dash strike" : "strike", what, e.Damage, raw, extra,
+						   damageKind));
+	}
+
+	// A hit's damage before the monster's factors. PB's kicks, fist strikes and knife swings define theirs exactly
+	// (Damage (16), MELEE.dec), a damage function GetMissileDamage runs (gzdoom-rt p_mobj.cpp:3119-3149; a parenthesized
+	// value stores DamageVal -1, thingdef_parse.cpp:684-691); any other hit, what landed.
+	private play static int RawDamage(Actor inflictor, int landed)
+	{
+		if (!Descends(inflictor, PB_STRIKE) && !Descends(inflictor, PB_KNIFE))
+			return landed;
+
+		int raw = inflictor.GetMissileDamage(0, 1);
+		return raw > 0 ? raw : landed;
+	}
+
+	// Whether an actor's class is `ancestor` or derives from it, the class looked up through a variable: a class literal
+	// converts at compile time and fails the load without PB (actor.zs:921).
+	private clearscope static bool Descends(Actor mo, Name ancestor)
+	{
+		class<Object> base = (class<Object>)(ancestor);
+
+		if (!mo || !base)
+			return false;
+
+		for (class<Object> c = mo.GetClass(); c; c = c.GetParentClass())
+		{
+			if (c == base)
+				return true;
+		}
+		return false;
+	}
+
+	// While the weapon rests the roll holds PB's kick and quick melee. Their handlers run on their own layers, past the
+	// rest, and start one only while the weapon's usingKick or usingMelee is false (BaseWeapon.zc:505-522, :589;
+	// measured: a quick melee swung mid-roll with the gun tucked). Written by name, so the roll names no PB class. A kick
+	// already under way keeps its own.
+	private void HoldMelee(PlayerInfo p, bool on)
+	{
+		Weapon w = on ? p.ReadyWeapon : null;
+
+		if (heldWeapon && heldWeapon != w)
+		{
+			heldWeapon.A_SetUserVar('usingKick', 0);
+			heldWeapon.A_SetUserVar('usingMelee', 0);
+			heldWeapon = null;
+		}
+
+		Name kicking = KICKING_TOKEN;
+
+		if (!w || heldWeapon == w || !w.FindStateByString("DoKick") || pawn.FindInventory(kicking))
+			return;
+
+		w.A_SetUserVar('usingKick', 1);
+		w.A_SetUserVar('usingMelee', 1);
+		heldWeapon = w;
+	}
+
+	clearscope static String StrikeName(int which)
+	{
+		switch (which)
+		{
+			case SK_KICK:
+				return "kick";
+			case SK_QUICK:
+				return "quick melee";
+			case SK_FIRE:
+				return "fire";
+			case SK_ALTFIRE:
+				return "alt fire";
+			case SK_EQUIP:
+				return "equipment";
+			case SK_CANNON:
+				return "shoulder cannon";
+			case SK_CRUCIBLE:
+				return "crucible";
+		}
+		return "none";
+	}
+
+	// A strike out of a roll runs a touch fast through its windup: its layers take an extra tic fproll_strike_haste of
+	// the time for fproll_strike_haste_tics, through PSprite.Tick, so every frame's action still runs (the engine's
+	// PowerDoubleFiringSpeed steps a layer twice the same way, player.zs PSprite.Tick). The weapon layer stops hasting
+	// once it is ready again (a held crucible waits in A_WeaponReady).
+	private void Haste(PlayerInfo p)
+	{
+		if (level.maptime > hasteUntil || rolling)
+			return;
+
+		hasteDue += fproll_strike_haste;
+
+		if (hasteDue < 1.0)
+			return;
+
+		hasteDue -= 1.0;
+
+		switch (hasteKind)
+		{
+			case SK_KICK:
+				HasteLayer(p, PB_KICK_LAYER);
+				break;
+			case SK_QUICK:
+				HasteLayer(p, PB_QUICK_LAYER);
+				HasteLayer(p, PSP_WEAPON);
+				break;
+			case SK_EQUIP:
+				HasteLayer(p, PB_EQUIP_LAYER);
+				HasteLayer(p, PB_EQUIPMENT_LAYER);
+				HasteLayer(p, PSP_WEAPON);
+				break;
+			default:
+				HasteLayer(p, PSP_WEAPON);
+				break;
+		}
+	}
+
+	private void HasteLayer(PlayerInfo p, int layer)
+	{
+		if (layer == PSP_WEAPON && (p.WeaponState & (WF_WEAPONREADY | WF_WEAPONREADYALT)))
+			return;
+
+		PSprite psp = p.FindPSprite(layer);
+
+		if (!psp || !psp.CurState || psp.Tics <= 0)
+			return;
+
+		// A layer that changed state this tic is marked processed and its Tick does nothing (p_pspr.cpp:491); the engine
+		// clears the mark each tic (DPSprite::NewTick, :455-473).
+		psp.processPending = true;
+		psp.Tick();
+		Note(String.Format("haste: layer %d a tic ahead", layer));
+	}
+
+	// The Dash module's answer: every Service whose class name holds "Dash" is asked, the largest answer wins (other
+	// listeners answer 0). Dash_Service answers the "dash.ask." requests.
+	private int AskDash(String request, String which = "", int count = 0, double d = 0, Object o = null)
+	{
+		let it = ServiceIterator.Find("Dash");
+		Service sv;
+		int answer = 0;
+
+		while ((sv = it.Next()))
+			answer = max(answer, sv.GetInt(request, which, count, d, o ? o : Object(pawn)));
+		return answer;
+	}
+
+	private double AskDashSpeed(String request)
+	{
+		let it = ServiceIterator.Find("Dash");
+		Service sv;
+		double answer = 0;
+
+		while ((sv = it.Next()))
+			answer = max(answer, sv.GetDouble(request, "", 0, 0, pawn));
+		return answer;
+	}
+
+	// Monsters a ground roll runs into take fproll_ram_damage times the roll's speed over its normal start, once a roll,
+	// and fly back along the heading, harder for lighter bodies. Ahead of the body and overlapping its height, within
+	// fproll_ram_reach of touching after this tic's push: a move that would overlap a body is refused whole
+	// (P_TryMove), so the roll stops up to a tic's push short of it (measured: 7 units short at 14.5 a tic).
+	private void Ram(double speed)
+	{
+		if (!fproll_ram || !ground || speed <= 0)
+			return;
+
+		double hard = speed * Slowdown(pawn) / max(1.0, fproll_speed);
+		double reach = fproll_ram_reach + speed;
+		let it = BlockThingsIterator.Create(pawn, pawn.radius + reach + RAM_LOOK);
+
+		while (it.Next())
+		{
+			Actor mo = it.thing;
+
+			if (!mo || mo == pawn || !mo.bISMONSTER || !mo.bSHOOTABLE || mo.bFRIENDLY || mo.health <= 0)
+				continue;
+			if (rammed.Find(mo) != rammed.Size())
+				continue;
+
+			Vector3 to = pawn.Vec3To(mo);
+
+			if (to.XY.Length() - mo.radius - pawn.radius > reach || (to.XY dot heading) <= 0)
+				continue;
+			if (to.Z > pawn.Height || to.Z + mo.Height < 0)
+				continue;
+
+			rammed.Push(mo);
+			int damage = int(fproll_ram_damage * hard + 0.5);
+			mo.DamageMobj(pawn, pawn, damage, 'FPRollTackle');
+
+			// A PB death can delete the monster inside DamageMobj (meteor_smash CLAUDE.md).
+			if (mo && !mo.bDestroyed && mo.health > 0 && !mo.bDONTTHRUST)
+			{
+				mo.Vel.XY += heading * fproll_ram_thrust * hard * RAM_MASS / max(RAM_MASS / 4, mo.Mass);
+				mo.Vel.Z += fproll_ram_lift;
+			}
+
+			Note(String.Format("tackle: %s, %d damage at %.1f a tic", mo.GetClassName(), damage, speed));
+		}
 	}
 
 	// A back flip turns the body's facing through `twist`, eased from fproll_twist_from to fproll_twist_to of the flip:
@@ -612,8 +1386,11 @@ class FPRoll_Roll play
 
 			if (resting)
 				p.WeaponState = 0;
+			HoldMelee(p, resting);
 			return;
 		}
+
+		HoldMelee(p, false);
 
 		if (resting)
 			psp.SetState(restFrom ? restFrom : (p.ReadyWeapon ? p.ReadyWeapon.GetReadyState() : null));
@@ -632,13 +1409,23 @@ class FPRoll_Roll play
 		pawn.FullHeight = ownHeight;
 	}
 
-	// On the ground the roll drives the body along its heading, easing from fromSpeed to toSpeed.
-	private void Push(double t)
+	// On the ground the roll drives the body along its heading, easing from fromSpeed to toSpeed; after a dash, at least
+	// the surge, easing from its push at the dash to its end at the join. The push, or 0 off the ground.
+	private double Push(double t, int age)
 	{
 		if (!ground || !OnGround(pawn))
-			return;
+			return 0;
 
-		pawn.Vel.XY = heading * (fromSpeed + (toSpeed - fromSpeed) * t);
+		double speed = fromSpeed + (toSpeed - fromSpeed) * t;
+
+		if (chainOut)
+		{
+			double u = clamp((age - dashAge) / max(1.0, double(length - dashAge)), 0.0, 1.0);
+			speed = max(speed, surge + (surgeEnd - surge) * u);
+		}
+
+		pawn.Vel.XY = heading * speed;
+		return speed;
 	}
 
 	// The gun drops `gunDown` times fproll_gun_drop below wherever the weapon puts it this tic: PB sets the weapon layer's
@@ -646,13 +1433,19 @@ class FPRoll_Roll play
 	// new base. oldy carries the last write so the drop interpolates. gunDown follows the roll's share outside bullet
 	// time; in it a side roll keeps the gun up and the back flip lifts it while the camera looks out, within
 	// fproll_aim_pitch of level, fully down fproll_aim_band past that, moving fproll_gun_rate a tic in the player's time.
-	private void Gun(PlayerInfo p, double t)
+	// Across a dash's join the gun stays down: it goes back down over DASH_EASE tics from the dash and starts the next
+	// roll down.
+	private void Gun(PlayerInfo p, double t, int age)
 	{
 		if (!shooting)
 		{
-			double down = Ease(t / max(0.01, fproll_gun_down));
+			double down = chainIn ? 1.0 : Ease(t / max(0.01, fproll_gun_down));
 			double up = Ease((t - fproll_gun_up_from) / max(0.01, fproll_gun_up_by - fproll_gun_up_from));
+			double was = gunDown;
 			gunDown = min(down, 1.0 - up);
+
+			if (chainOut)
+				gunDown = max(gunDown, min(1.0, was + 1.0 / DASH_EASE));
 		}
 		else
 		{
@@ -692,23 +1485,29 @@ class FPRoll_Roll play
 		pawn.bNODAMAGE = ownNoDamage;
 	}
 
-	private void End(String why)
+	// `chaining`: a dash runs on into the next roll this tic, so the weapon layer stays at rest: handing it back would run
+	// the ready loop's action at once, a shot if the trigger is held.
+	private void End(String why, bool chaining = false)
 	{
 		rolling = false;
 
 		if (pawn)
 		{
 			restUntil = level.maptime + int(fproll_rest * Slowdown(pawn) + 0.5);
+			if (dashed && !chaining)
+				AskDash("dash.ask.rollend", KindName(kind));
 			Stand();
 			if (pawn.bNODAMAGE == ownNoDamage)
 				pawn.bNODAMAGE = noDamage;
-			GunBack();
+			if (!chaining)
+				GunBack();
 
 			PlayerInfo p = pawn.player;
 
 			if (p)
 			{
-				HoldFire(p, false);
+				if (!chaining)
+					HoldFire(p, false);
 
 				// The aim goes back to the body's own angles, with any turn of the mouse since the last write.
 				if (aiming)
@@ -847,7 +1646,7 @@ class FPRoll_Roll play
 		return cv && cv.GetBool();
 	}
 
-	// Bullet Time X divides the player's Speed by its movement multiplier while it runs (slide_dash dash.zs Ticks), so a
+	// Bullet Time X divides the player's Speed by its movement multiplier while it runs (BulletTime.zs:1098, :1178), so a
 	// slowed player rolls that much slower and longer.
 	private clearscope static double Slowdown(PlayerPawn mo)
 	{
@@ -892,6 +1691,70 @@ class FPRoll_Roll play
 		return kind == RK_BACK || kind == RK_LEFT ? -1.0 : 1.0;
 	}
 
+	// Every Service whose class name holds "FPRoll" hears each roll and strike: GetInt(what, its kind, a count or whether
+	// it came out of a dash roll, a speed, the pawn). Arcade Doom's CSH_FPRollListener scores them; FPRoll_Guide and FPRoll_Service
+	// answer 0.
+	private void Notify(String what, String which, int count, double speed = 0)
+	{
+		let it = ServiceIterator.Find("FPRoll");
+		Service sv;
+
+		while ((sv = it.Next()))
+			sv.GetInt(what, which, count, speed, pawn);
+	}
+
+	// A strike's word in the notices.
+	clearscope static String NoticeName(int which)
+	{
+		switch (which)
+		{
+			case SK_KICK:
+				return "kick";
+			case SK_QUICK:
+				return "melee";
+			case SK_FIRE:
+				return "fire";
+			case SK_ALTFIRE:
+				return "altfire";
+			case SK_EQUIP:
+				return "equipment";
+			case SK_CANNON:
+				return "cannon";
+			case SK_CRUCIBLE:
+				return "crucible";
+		}
+		return "none";
+	}
+
+	// The roll's state for FPRoll_Service: 1 rolling, 2 untouchable, 8 in Bullet Time X's slow motion, 16 upside down,
+	// 32 a strike's window open, and the kind << 8 (1 forward, 2 back, 3 left, 4 right, 5 a flip in the air). The Dash
+	// module answers for dashes (dash.state).
+	clearscope int RollState()
+	{
+		int bits = 0;
+
+		if (rolling)
+		{
+			bits |= 1;
+			if (ownNoDamage && !noDamage)
+				bits |= 2;
+			if (slowed)
+				bits |= 8;
+			if (aiming ? aimFlipped : lastFlipped)
+				bits |= 16;
+			bits |= (ground ? kind + 1 : 5) << 8;
+		}
+		if (level.maptime <= strikeUntil)
+			bits |= 32;
+		return bits;
+	}
+
+	// Whether the roll's own extra damage (a strike's bonus, on a base the Dash module may have raised) is being dealt.
+	clearscope bool ToppingUp()
+	{
+		return impacting;
+	}
+
 	clearscope static String KindName(int kind)
 	{
 		switch (kind)
@@ -930,5 +1793,28 @@ class FPRoll_GunRest : Actor
 	Rest:
 		#### # 1;
 		Loop;
+	}
+}
+
+// Answers other mods' questions about a player's roll, the pawn as objectArg: "fproll.state" the bits of FPRoll_Roll.RollState,
+// "fproll.topup" 1 while the roll deals its own extra damage, so a listener can fold it into the hit it rides on.
+class FPRoll_Service : Service
+{
+	override int GetInt(String request, string stringArg, int intArg, double doubleArg, Object objectArg, Name nameArg)
+	{
+		let pawn = PlayerPawn(objectArg);
+
+		if (!pawn || !pawn.player || !(request == "fproll.state" || request == "fproll.topup"))
+			return 0;
+
+		let handler = FPRoll_Handler(EventHandler.Find("FPRoll_Handler"));
+		int n = pawn.PlayerNumber();
+
+		if (!handler || n < 0 || n >= MAXPLAYERS || !handler.rolls[n] || handler.rolls[n].pawn != pawn)
+			return 0;
+
+		if (request == "fproll.state")
+			return handler.rolls[n].RollState();
+		return handler.rolls[n].ToppingUp() ? 1 : 0;
 	}
 }

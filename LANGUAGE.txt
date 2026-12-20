@@ -15,6 +15,12 @@ FPROLL_AIR_TIP = "The Roll key in midair flips you over in the same direction.";
 FPROLL_TURNAROUND = "Back Flip Turns Around";
 FPROLL_TURNAROUND_TIP = "The back flip turns you around to face the way you flip. Back with Left or Right turns that way. Off: you land facing where you started.";
 
+FPROLL_RAM = "Tackle";
+FPROLL_RAM_TIP = "Rolling into a monster hits it and knocks it back. A dash roll hits harder.";
+
+FPROLL_STRIKE = "Strike Out Of A Roll";
+FPROLL_STRIKE_TIP = "Press Kick, Quick Melee, Attack or Equipment mid-roll, or GloryKills' Crucible, Flame Belch or Ice Bomb: the roll comes up fast and the attack comes out as you rise, a touch faster. A kick or punch out of a roll hits harder and throws the monster.";
+
 FPROLL_BT_SHOOT = "Shoot In Bullet Time";
 FPROLL_BT_SHOOT_TIP = "In Bullet Time X's slow motion: side rolls keep your gun up, and the back flip raises it while you look out at the room, upside down included. Shots go where you look. The forward roll keeps the gun down.";
 
