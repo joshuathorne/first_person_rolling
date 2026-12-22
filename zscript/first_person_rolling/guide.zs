@@ -32,6 +32,7 @@ class FPRoll_Guide : Service
 		let ram = CVar.FindCVar('fproll_ram_damage');
 		let bonus = CVar.FindCVar('fproll_strike_bonus');
 		let haste = CVar.FindCVar('fproll_strike_haste');
+		let saw = CVar.FindCVar('fproll_saw_damage');
 
 		double length = tics ? tics.GetInt() / double(TICRATE) : 0;
 		double safe = from && to ? max(0.0, to.GetFloat() - from.GetFloat()) * length : 0;
@@ -53,6 +54,8 @@ class FPRoll_Guide : Service
 									   haste ? int(haste.GetFloat() * 100 + 0.5) : 0) : "")
 			.. (strike && pb ? "|TEXT;Kicks, quick melee, grenades and GloryKills' Crucible, Flame Belch, Ice Bomb and Blood Punch all queue." : "")
 			.. (strike && bonus ? String.Format("|TEXT;A kick or punch out of a roll deals %d%% more and throws.", int(bonus.GetFloat() * 100 + 0.5)) : "")
+			.. (On('fproll_buzzsaw') ? "|MOVE;Buzzsaw=[+attack] + [fproll]" : "")
+			.. (On('fproll_buzzsaw') && saw ? String.Format("|TEXT;Buzzsaw: hold Attack with the chainsaw through a roll. The saw spins with you, %d damage a tic to everything it sweeps, and throws sparks off the floor and walls. In a side roll it is held out to that side.", saw.GetInt()) : "")
 			.. (On('fproll_turnaround') ? "|TEXT;The back flip turns you around." : "")
 			.. (On('fproll_air') ? "|TEXT;In the air: a flip." : "")
 			.. (On('fproll_ram') && ram ? String.Format("|TEXT;Tackle: rolling into a monster deals %d damage and knocks it back.", ram.GetInt()) : "")
@@ -74,11 +77,14 @@ class FPRoll_Guide : Service
 			return "";
 
 		let chain = CVar.FindCVar('fproll_chain_most');
+		let saw = CVar.FindCVar('fproll_saw_dash');
 
 		return "|MOVE;Dash roll=[fproll], [fproll]"
 			.. (On('dash_strike') ? "|MOVE;Dash roll kick=[fproll], [fproll] -> [+user4]" : "")
 			.. String.Format("|TEXT;Dash Roll: Roll again mid-roll spends a dash charge and runs straight into another roll, %d rolls a chain at most.", chain ? chain.GetInt() : 3)
-			.. (On('dash_strike') ? "|TEXT;A kick or punch out of a Dash Roll hits as hard as a dropkick, plus the roll's bonus. A Dash Roll's tackle knocks monsters down as a kick does." : "");
+			.. (On('dash_strike') ? "|TEXT;A kick or punch out of a Dash Roll hits as hard as a dropkick, plus the roll's bonus. A Dash Roll's tackle knocks monsters down as a kick does." : "")
+			.. (On('fproll_buzzsaw') ? "|MOVE;Dash buzzsaw=[+attack] + [fproll], [fproll]" : "")
+			.. (On('fproll_buzzsaw') && saw ? String.Format("|TEXT;Dash Buzzsaw: a dash mid-Buzzsaw powers the saw for the rest of the chain, %.0fx damage, longer reach, more sparks.", saw.GetFloat()) : "");
 	}
 
 	// A switch as this machine sees it: the console player's own for a user setting, the host's for a server one.

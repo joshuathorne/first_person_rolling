@@ -7,8 +7,8 @@ user bool fproll_air = true;
 // Whether the back flip turns the player about, to face the way they flip.
 user bool fproll_turnaround = true;
 
-// Whether in Bullet Time X's slow motion a side roll keeps the gun up and the back flip raises it while it looks out,
-// shooting where the camera looks.
+// Whether in Bullet Time X's slow motion a side roll keeps the gun up and a forward roll or back flip raises it while it
+// looks out, shooting where the camera looks.
 user bool fproll_bt_shoot = true;
 
 // Whether monsters a ground roll runs into take a hit and fly back. It changes the game's balance, so the host decides.
@@ -46,6 +46,53 @@ server noarchive float fproll_strike_fov = 8.0;
 // the blade).
 server noarchive float fproll_strike_haste = 0.25;
 server noarchive int fproll_strike_haste_tics = 24;
+
+// Whether Fire held with a chainsaw through a roll spins the saw with you: the Buzzsaw.
+user bool fproll_buzzsaw = true;
+
+// The Buzzsaw: fproll_saw_damage a tic to each body the blade sweeps (PB's saw: 10 a tic, PB_SawAttack), along
+// fproll_saw_reach map units from the eye (PB's A_Saw range), traced every fproll_saw_step degrees of the sweep; a dash
+// powers it to fproll_saw_dash times the damage and fproll_saw_dash_reach times the reach. The saw comes up in
+// fproll_saw_raise tics. In a side roll the blade is held out to that side, fproll_saw_side_lead degrees forward.
+server noarchive int fproll_saw_damage = 10;
+server noarchive float fproll_saw_reach = 80.0;
+server noarchive float fproll_saw_step = 6.0;
+server noarchive float fproll_saw_dash = 2.0;
+server noarchive float fproll_saw_dash_reach = 1.25;
+server noarchive int fproll_saw_raise = 3;
+server noarchive float fproll_saw_side_lead = 20.0;
+
+// The Buzzsaw's sparks where the blade meets a surface, each tic: fproll_saw_sparks of them (fproll_saw_sparks_dash once
+// powered), thrown about fproll_saw_spark_speed map units a tic off the surface, spread fproll_saw_spark_spread, falling
+// fproll_saw_spark_fall a tic, living up to fproll_saw_spark_life tics, about fproll_saw_spark_size map units across, with a
+// flash fproll_saw_flash_size across at the point; the grind every fproll_saw_grind_every tics.
+server noarchive int fproll_saw_sparks = 16;
+server noarchive int fproll_saw_sparks_dash = 32;
+server noarchive float fproll_saw_spark_speed = 7.0;
+server noarchive float fproll_saw_spark_spread = 0.6;
+server noarchive float fproll_saw_spark_fall = 0.4;
+server noarchive int fproll_saw_spark_life = 20;
+server noarchive float fproll_saw_spark_size = 1.6;
+server noarchive float fproll_saw_flash_size = 6.0;
+server noarchive int fproll_saw_grind_every = 5;
+
+// The Buzzsaw's glowing trail: a dot every fproll_saw_trail_step degrees of the blade's sweep, fproll_saw_trail_reach map
+// units out along it, fproll_saw_trail_size across in a halo fproll_saw_trail_halo times as wide, lasting fproll_saw_trail_life
+// tics (0.4 s); fproll_saw_trail_dash times
+// the size and life once a dash powers the saw, and a flare fproll_saw_flare_size across the tic the dash lands.
+server noarchive float fproll_saw_trail_step = 3.0;
+server noarchive float fproll_saw_trail_reach = 48.0;
+server noarchive float fproll_saw_trail_size = 7.0;
+server noarchive float fproll_saw_trail_halo = 2.5;
+server noarchive int fproll_saw_trail_life = 14;
+server noarchive float fproll_saw_trail_dash = 1.3;
+server noarchive float fproll_saw_flare_size = 14.0;
+
+// The Buzzsaw's saw on screen: shaken fproll_saw_shake weapon offset units, and in a side roll slid fproll_saw_side_shift
+// toward the blade's side and tilted fproll_saw_side_tilt degrees.
+server noarchive float fproll_saw_shake = 1.5;
+server noarchive float fproll_saw_side_shift = 60.0;
+server noarchive float fproll_saw_side_tilt = 15.0;
 
 // Whether the middle of a roll takes no damage, from fproll_dodge_from to fproll_dodge_to of its length. It changes the
 // game's balance, so the host decides.

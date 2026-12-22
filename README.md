@@ -26,6 +26,17 @@ Roll in first person: head over heels forward or back, sideways to the left or r
 - With the gun already up late in a roll, the attack comes out at once and still counts as out of the roll.
 - A kick or punch out of a roll deals 75% more, throws the monster and holds it still for 0.11 s. GloryKills' Blood Punch gets no bonus.
 
+## Buzzsaw
+
+- Hold Attack with the chainsaw and roll, or press Attack mid-roll: the saw comes up and spins with you. Doom's chainsaw and Project Brutality's both work.
+- A forward roll or back flip sweeps the blade through the floor ahead, behind you and overhead. A side roll holds it out to that side, so it cartwheels through the floor first.
+- Each monster the blade sweeps takes the chainsaw's own bite, 10 damage a tic, with its blood and gore.
+- The blade leaves a glowing orange trail as it spins.
+- Wherever the blade meets the floor, a wall or a low ceiling, sparks fly off it with a grind and a jolt. Under Project Brutality the saw's own wall sparks and sound come too.
+- Let go of Attack and the saw tucks away again. Still held as the roll ends, the chainsaw carries on sawing.
+- Under Project Brutality with the Dash module, a dash mid-Buzzsaw powers it for the rest of the chain: double damage, a quarter more reach, twice the sparks, a heavier shake, and a flare as the dash lands and a thicker, white-hot trail.
+- In Bullet Time X's slow motion the saw bites once in the slowdown's tics, so a slowed Buzzsaw deals what a plain one does.
+
 ## Tackle
 
 - Rolling into a monster hits it for 25 damage and knocks it back, with a thump and a jolt of the screen. A Dash Roll hits about 1.8 times as hard, shakes harder, and knocks the monster down as a kick does: imps, pinkies and most soldiers go down; heavier monsters such as Barons stand.
@@ -33,7 +44,7 @@ Roll in first person: head over heels forward or back, sideways to the left or r
 
 ## Rumble
 
-- On UZDoom 5 with a gamepad, rolls, landings, tackles, bumps and strikes out of a roll rumble. Controller support must be on (Options > Controller Options).
+- On UZDoom 5 with a gamepad, rolls, landings, tackles, bumps, strikes out of a roll and the Buzzsaw's grind rumble. Controller support must be on (Options > Controller Options).
 
 ## Bullet Time X
 
@@ -56,6 +67,7 @@ Options > First Person Rolling. With the PDA, the same rows are in SETTINGS.
 | Back Flip Turns Around | On | Off: you land facing where you started |
 | Tackle | On | Off: a monster in your way stops the roll unhurt |
 | Strike Out Of A Roll | On | Off: attacks do nothing while the gun is tucked |
+| Buzzsaw | On | Off: the chainsaw tucks away in a roll like any gun |
 | Shoot In Bullet Time | On | Off: in bullet time the gun tucks away as in any roll |
 | Untouchable Mid-Roll | On | Off: you take damage through the whole roll |
 | Motion Blur | On | Off: a sharp picture |
@@ -63,9 +75,9 @@ Options > First Person Rolling. With the PDA, the same rows are in SETTINGS.
 ## Integrations
 
 - PDA: a SKILLS page, FIRST PERSON ROLLING.
-- Dash: Dash Roll and dash strikes out of a roll.
-- Project Brutality: kicks, quick melee and grenades wait for the roll's end. No roll during a slide or an execution.
+- Dash: Dash Roll, dash strikes out of a roll and the Dash Buzzsaw.
+- Project Brutality: kicks, quick melee and grenades wait for the roll's end. Its chainsaw bites and sparks as its own in a Buzzsaw. No roll during a slide or an execution.
 - GloryKills: Crucible, Flame Belch, Ice Bomb and Blood Punch come out of a roll.
-- Arcade Doom: ROLL KILL!, ROLL DODGE!, TACKLE!, ROLL KICK!, ROLL PUNCH!, ROLL SHOT! and FLIP SHOT!.
+- Arcade Doom: ROLL KILL!, ROLL DODGE!, TACKLE!, ROLL KICK!, ROLL PUNCH!, ROLL SHOT!, FLIP SHOT!, BUZZSAW!!! and DASH BUZZSAW!!.
 - Meteor Smash: a smash started mid-flip takes over the camera.
 - Bullet Time X: rolls slow with you, and Shoot In Bullet Time works only in its slow motion.

@@ -21,8 +21,11 @@ FPROLL_RAM_TIP = "Rolling into a monster hits it and knocks it back. A dash roll
 FPROLL_STRIKE = "Strike Out Of A Roll";
 FPROLL_STRIKE_TIP = "Press Kick, Quick Melee, Attack or Equipment mid-roll, or GloryKills' Crucible, Flame Belch or Ice Bomb: the roll comes up fast and the attack comes out as you rise, a touch faster. A kick or punch out of a roll hits harder and throws the monster.";
 
+FPROLL_BUZZSAW = "Buzzsaw";
+FPROLL_BUZZSAW_TIP = "Hold Attack with the chainsaw through a roll: the saw spins with you, cutting everything it sweeps and throwing sparks off the floor and walls. A dash mid-roll powers it up.";
+
 FPROLL_BT_SHOOT = "Shoot In Bullet Time";
-FPROLL_BT_SHOOT_TIP = "In Bullet Time X's slow motion: side rolls keep your gun up, and the back flip raises it while you look out at the room, upside down included. Shots go where you look. The forward roll keeps the gun down.";
+FPROLL_BT_SHOOT_TIP = "In Bullet Time X's slow motion every roll keeps your gun: side rolls keep it up, and forward rolls and back flips raise it while you look out at the room, upside down included. Shots go where you look.";
 
 FPROLL_DODGE = "Untouchable Mid-Roll";
 FPROLL_DODGE_TIP = "You take no damage through the middle of a roll.";

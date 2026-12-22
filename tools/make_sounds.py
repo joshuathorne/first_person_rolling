@@ -2,6 +2,7 @@
 
 whoosh   the roll starts: air past the ears, a noise band sweeping up and back down
 thud     a ground roll's back meets the floor: a low body thump with a short scuff
+grind    the Buzzsaw's blade meets the floor or a wall: a bright rasp chopped by the chain's teeth
 strike   a strike out of a roll or a dash strike lands: a crack, a meaty smack and a deep boom, driven loud and soft-limited,
          since it plays in the same tic as PB's punch impact (player/cyborg/fist, plspnch1-5.ogg, peaks +6 to +7 dBFS)
 
@@ -111,7 +112,20 @@ def bump():
     return normalize((body + 1.8 * knock) * attack, 0.55)
 
 
-SOUNDS = (("whoosh", whoosh), ("thud", thud), ("strike", strike), ("tackle", tackle), ("bump", bump))
+def grind():
+    """The Buzzsaw's blade on stone or metal: a bright rasp chopped by the chain's teeth, with a ringing edge."""
+    dur = 0.2
+    t = t_axis(dur)
+    rasp = highpass(lowpass(RNG.standard_normal(len(t)), 7000.0), 1600.0)
+    teeth = 0.55 + 0.45 * np.sign(np.sin(2.0 * np.pi * 95.0 * t))
+    ring = sum(np.sin(2.0 * np.pi * f * t + RNG.uniform(0, 2 * np.pi)) * a for f, a in ((2350.0, 0.5), (3480.0, 0.35), (5150.0, 0.2)))
+    env = np.clip(t / 0.004, 0.0, 1.0) * np.exp(-t / 0.09)
+    x = (rasp * teeth + 0.6 * ring * np.abs(lowpass(RNG.standard_normal(len(t)), 300.0)) * 3.0) * env
+    x = np.tanh(2.0 * normalize(x, 1.0))
+    return normalize(x, 0.6)
+
+
+SOUNDS = (("whoosh", whoosh), ("thud", thud), ("strike", strike), ("tackle", tackle), ("bump", bump), ("grind", grind))
 
 # Gamepad rumble (UZDoom 5): a sound the player's pawn plays rumbles with its pattern, `$rumbledef NAME tics high low
 # left-trigger right-trigger`. These lines come first: GZDoom 4.12 and UZDoom 4.14 drop the unknown command and read
@@ -122,6 +136,7 @@ RUMBLES = (
     ("strike", 6, 0.55, 0.9),
     ("tackle", 7, 0.5, 1.0),
     ("bump", 3, 0.25, 0.4),
+    ("grind", 3, 0.35, 0.15),
 )
 
 

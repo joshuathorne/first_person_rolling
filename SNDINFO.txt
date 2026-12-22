@@ -4,13 +4,16 @@ $rumbledef FPROLL_THUD 4 0.2 0.45 0 0
 $rumbledef FPROLL_STRIKE 6 0.55 0.9 0 0
 $rumbledef FPROLL_TACKLE 7 0.5 1 0 0
 $rumbledef FPROLL_BUMP 3 0.25 0.4 0 0
+$rumbledef FPROLL_GRIND 3 0.35 0.15 0 0
 $rumble fproll/whoosh FPROLL_WHOOSH
 $rumble fproll/thud FPROLL_THUD
 $rumble fproll/strike FPROLL_STRIKE
 $rumble fproll/tackle FPROLL_TACKLE
 $rumble fproll/bump FPROLL_BUMP
+$rumble fproll/grind FPROLL_GRIND
 fproll/whoosh "sounds/first_person_rolling/whoosh.wav"
 fproll/thud "sounds/first_person_rolling/thud.wav"
 fproll/strike "sounds/first_person_rolling/strike.wav"
 fproll/tackle "sounds/first_person_rolling/tackle.wav"
 fproll/bump "sounds/first_person_rolling/bump.wav"
+fproll/grind "sounds/first_person_rolling/grind.wav"

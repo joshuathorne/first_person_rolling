@@ -243,6 +243,43 @@ class FPRoll_Roll play
 	const RAM_SHAKE_TICS = 8;
 	const RAM_SHAKE_MOST = 4;
 
+	// The Buzzsaw's chainsaws. Doom's (engine Chainsaw: A_Saw's full sound weapons/sawfull, its hit weapons/sawhit). PB's
+	// (actors/Weapons/Slot1/SAW.dec PB_Chainsaw): the spinning blade CSA1 E-G of ClassicAttackCleanLoop, CSA2-CSA4 under
+	// the visor's red, blue and green blood tokens, its loop on CHAN_7 and stop sound, its hit sound (PB_SawAttack,
+	// zscript/Weapons/BaseWeapon_Functions.zsc) and its teeth's puff, which on a wall plays PB's sparks and hit sound
+	// (actors/Effects/PUFF.dec SSawPuff, SSawPuff2).
+	const DOOM_SAW = "Chainsaw";
+	const DOOM_SAW_LOOP = "weapons/sawfull";
+	const DOOM_SAW_HIT = "weapons/sawhit";
+	const DOOM_PUFF = "BulletPuff";
+	const PB_SAW = "PB_Chainsaw";
+	const PB_SAW_LOOP = "weapons/chainsaw/loop";
+	const PB_SAW_STOP = "weapons/chainsaw/stop";
+	const PB_SAW_HIT = "Machete/Yum";
+	const PB_SAW_PUFF = "SSawPuff2";
+	const PB_BLADE = "CSA1";
+	const PB_BLADE_RED = "CSA2";
+	const PB_BLADE_BLUE = "CSA3";
+	const PB_BLADE_GREEN = "CSA4";
+	const PB_RED_TOKEN = "PowerBloodOnVisor";
+	const PB_BLUE_TOKEN = "PowerBlueBloodOnVisor";
+	const PB_GREEN_TOKEN = "PowerGreenBloodOnVisor";
+
+	// The saw's loop shares PB's channel, so a saw already running keeps one loop; its bite replaces itself each tic, as
+	// A_Saw's hit sound does on CHAN_WEAPON; the grind has its own.
+	const SAW_CHANNEL = CHAN_7;
+	const SAW_BITE_CHANNEL = 78;
+	const SAW_GRIND_CHANNEL = 79;
+
+	// The most traces one tic's sweep takes, and how far above the top of its travel a weapon layer still counts as
+	// raised (A_Raise brings it down from WEAPONBOTTOM to WEAPONTOP, constants.zs).
+	const SAW_SAMPLES_MOST = 12;
+	const RAISED_SLACK = 24.0;
+
+	// A surface hit's jolt, in tics, and the sparks' soft dot (tools/make_sparks.py), which each spark's color tints.
+	const SAW_SHAKE_TICS = 4;
+	const SPARK_TEXTURE = "graphics/first_person_rolling/spark.png";
+
 	int n;
 	PlayerPawn pawn;
 
@@ -351,6 +388,29 @@ class FPRoll_Roll play
 	double aimPitch;
 	bool aimFlipped;
 
+	// The Buzzsaw: a chainsaw held out through the roll while Fire is held. `sawing` while it runs, `sawEver` once it has
+	// this roll (the gun then moves at the saw's pace), `sawPowered` once a dash powers it. The sweep runs from last tic's
+	// blade (`sawLast`); `sawDue` is bullet time's share of a bite; `sawTouched` a surface met last tic; `sawGrindAt` the
+	// next grind. The weapon layer's x, rotation and pivot as the saw found them (`sawLayer` while it holds them), and the
+	// blade's frames: PB's by its visor blood, else the weapon's own Fire frames.
+	bool sawing;
+	bool sawEver;
+	bool sawPowered;
+	bool sawPB;
+	bool sawHasLast;
+	Vector3 sawLast;
+	double sawDue;
+	bool sawTouched;
+	bool sawFlare;
+	int sawGrindAt;
+	bool sawLayer;
+	double gunBaseX;
+	double baseRotation;
+	Vector2 basePivot;
+	bool basePivotPercent;
+	Array<int> sawSprites;
+	Array<int> sawFrames;
+
 	play static FPRoll_Roll Make(int n)
 	{
 		let r = new("FPRoll_Roll");
@@ -421,6 +481,7 @@ class FPRoll_Roll play
 
 			if (asked)
 				TryDash(p, age);
+			Buzzsaw(p);
 			Strikes(p, age);
 
 			Advance(p);
@@ -536,6 +597,10 @@ class FPRoll_Roll play
 		players[n].cheats |= CF_INTERPVIEWANGLES;
 		viewHeld = true;
 
+		// The pawn has moved this tic and the camera is written: the blade cuts where the picture shows it.
+		if (sawing)
+			Saw(players[n], pawn.angle + ownYaw, pawn.pitch + ownPitch, pawn.Roll + ownRoll);
+
 		if (fproll_debug)
 			Note(String.Format("view yaw %.1f pitch %.1f roll %.1f, eye %.1f", yaw, pitch, roll, dz));
 	}
@@ -647,10 +712,15 @@ class FPRoll_Roll play
 		aimPitch = pawn.pitch;
 		aimFlipped = false;
 
-		// A run-on keeps the gun where the roll before left it: down, its base and last write unchanged.
+		// A run-on keeps the gun where the roll before left it, its base and last write unchanged, and a Buzzsaw running.
 		if (!chained)
 		{
 			gunDown = 0;
+			sawing = false;
+			sawEver = false;
+			sawPowered = false;
+			sawHasLast = false;
+			sawTouched = false;
 
 			PSprite gun = p.FindPSprite(PSP_WEAPON);
 			gunHeld = gun != null;
@@ -681,6 +751,7 @@ class FPRoll_Roll play
 						   aiming ? ", bullet time: aims where it looks" : shooting ? ", bullet time: gun up" : "",
 						   chained ? String.Format(", chained in at %.1f a tic", inRate) : ""));
 
+		Buzzsaw(p);
 		Advance(p);
 	}
 
@@ -701,7 +772,8 @@ class FPRoll_Roll play
 		double speed = Push(t, age);
 		Ram(speed);
 		Gun(p, t, age);
-		HoldFire(p, gunDown > fproll_fire_tuck);
+		HoldFire(p, sawing || gunDown > fproll_fire_tuck, sawing);
+		SawGun(p);
 		Dodge(t);
 
 		// The eye drops toward fproll_eye over the floor and comes back up; in the air the tuck takes fproll_air_tuck of it.
@@ -845,6 +917,10 @@ class FPRoll_Roll play
 
 		int fresh = p.cmd.buttons & ~p.oldbuttons;
 		bool down = gunDown > fproll_fire_tuck;
+
+		// The Buzzsaw holds Fire for itself.
+		if (sawing)
+			fresh &= ~BT_ATTACK;
 		Weapon w = p.ReadyWeapon;
 		int pick = SK_NONE;
 
@@ -1380,6 +1456,440 @@ class FPRoll_Roll play
 		}
 	}
 
+	// The Buzzsaw runs while Fire is held with a chainsaw ready, from the roll's first tic or any tic after, and stops when
+	// Fire is let go, the weapon changes or the roll ends. A dash in it powers it up (sawPowered) for the rest of the chain.
+	private void Buzzsaw(PlayerInfo p)
+	{
+		bool want = Setting(p, 'fproll_buzzsaw') && (p.cmd.buttons & BT_ATTACK) && IsSaw(p.ReadyWeapon);
+
+		if (want && !sawing)
+			StartSaw(p);
+		else if (!want && sawing)
+			StopSaw((p.cmd.buttons & BT_ATTACK) ? "the weapon changed" : "Fire let go");
+
+		if (sawing && dashed && !sawPowered)
+		{
+			sawPowered = true;
+			sawFlare = true;
+			Notify("fproll.buzzsaw", "dash", chainCount);
+			Note("buzzsaw powered by a dash");
+		}
+	}
+
+	private void StartSaw(PlayerInfo p)
+	{
+		sawing = true;
+		sawFlare = false;
+		sawEver = true;
+		sawPowered = dashed;
+		sawHasLast = false;
+		sawTouched = false;
+		sawDue = 0;
+		sawGrindAt = 0;
+		sawPB = Descends(p.ReadyWeapon, PB_SAW);
+		LoadBlade(p.ReadyWeapon);
+
+		if (sawPB)
+			pawn.A_StartSound(PB_SAW_LOOP, SAW_CHANNEL, CHANF_LOOPING | CHANF_NOSTOP);
+		else
+			pawn.A_StartSound(DOOM_SAW_LOOP, SAW_CHANNEL, CHANF_LOOPING | CHANF_NOSTOP);
+		Notify("fproll.buzzsaw", dashed ? "dash" : "plain", chainCount);
+		Note(String.Format("buzzsaw starts%s, %d blade frames", dashed ? ", dash-powered" : "", sawSprites.Size()));
+	}
+
+	// PB's saw goes back to its own attack while Fire is held, which starts its own loop; else the loop ends with PB's stop.
+	private void StopSaw(String why)
+	{
+		if (!sawing)
+			return;
+
+		sawing = false;
+		sawHasLast = false;
+
+		if (pawn)
+		{
+			pawn.A_StopSound(SAW_CHANNEL);
+			pawn.A_StopSound(SAW_GRIND_CHANNEL);
+
+			PlayerInfo p = pawn.player;
+
+			if (sawPB && !(p && (p.cmd.buttons & BT_ATTACK)))
+				pawn.A_StartSound(PB_SAW_STOP, CHAN_AUTO, CHANF_OVERLAP);
+			if (p)
+				SawGunBack(p.FindPSprite(PSP_WEAPON));
+		}
+
+		Note("buzzsaw stops: " .. why);
+	}
+
+	// A weapon that is Doom's chainsaw or PB's, or descends from one.
+	private clearscope static bool IsSaw(Weapon w)
+	{
+		return w && (Descends(w, DOOM_SAW) || Descends(w, PB_SAW));
+	}
+
+	// The blade's frames for the rested weapon layer. PB's spinning blade (its own frames, by name), else the first run of
+	// drawn frames in the weapon's Fire state (Doom's: SAWG A and B).
+	private void LoadBlade(Weapon w)
+	{
+		sawSprites.Clear();
+		sawFrames.Clear();
+
+		if (sawPB)
+		{
+			static const int BLADE_FRAMES[] = { 4, 5, 6, 5 };
+
+			for (int i = 0; i < 4; i++)
+			{
+				sawSprites.Push(Actor.GetSpriteIndex(PB_BLADE));
+				sawFrames.Push(BLADE_FRAMES[i]);
+			}
+			return;
+		}
+
+		State s = w ? w.FindState("Fire") : null;
+
+		for (int i = 0; s && i < SAW_SAMPLES_MOST * 4; i++)
+		{
+			bool drawn = s.Tics > 0 && s.ValidateSpriteFrame();
+
+			if (!drawn && sawSprites.Size())
+				break;
+			if (drawn)
+			{
+				sawSprites.Push(s.sprite);
+				sawFrames.Push(s.Frame);
+			}
+			s = s.NextState;
+		}
+	}
+
+	// The blade's direction from this tic's camera (yaw, pitch and roll as the renderer takes them, the axes as
+	// RenderOverlay builds them): along the view head over heels, so it sweeps the floor ahead, behind and overhead; in a
+	// side roll held out to the side it rolls toward, fproll_saw_side_lead degrees forward, so it cartwheels through the
+	// floor first.
+	private Vector3 Blade(double yaw, double pitch, double roll)
+	{
+		Vector3 fwd = (cos(yaw) * cos(pitch), sin(yaw) * cos(pitch), -sin(pitch));
+
+		if (kind != RK_LEFT && kind != RK_RIGHT)
+			return fwd;
+
+		Vector3 left0 = (-sin(yaw), cos(yaw), 0);
+		Vector3 up0 = (cos(yaw) * sin(pitch), sin(yaw) * sin(pitch), cos(pitch));
+		Vector3 left = left0 * cos(roll) + up0 * sin(roll);
+		Vector3 side = kind == RK_RIGHT ? -left : left;
+		double lead = fproll_saw_side_lead;
+
+		return (side * cos(lead) + fwd * sin(lead)).Unit();
+	}
+
+	// One tic of the Buzzsaw, once the saw is up: traces from the eye along the blade's sweep since last tic, every
+	// fproll_saw_step degrees, fproll_saw_reach long (PB's A_Saw range, PB_SawAttack). The first thing each trace meets: a
+	// shootable body is bitten once a tic; a floor, ceiling or wall throws sparks, once a tic. In Bullet Time X's slow
+	// motion the saw bites once in the slowdown's tics, so a slowed roll deals what a plain one does.
+	private void Saw(PlayerInfo p, double yaw, double pitch, double roll)
+	{
+		if (gunDown > fproll_fire_tuck)
+		{
+			sawHasLast = false;
+			return;
+		}
+
+		Vector3 dir = Blade(yaw, pitch, roll);
+		Vector3 from = sawHasLast ? sawLast : dir;
+		double arc = acos(clamp(from dot dir, -1.0, 1.0));
+		int steps = clamp(int(ceil(arc / max(1.0, fproll_saw_step))), 1, SAW_SAMPLES_MOST);
+		double reach = fproll_saw_reach * (sawPowered ? fproll_saw_dash_reach : 1.0);
+		double eye = p.viewz - pawn.pos.z + dz;
+
+		sawDue += 1.0 / Slowdown(pawn);
+		bool bite = sawDue >= 1.0;
+
+		if (bite)
+			sawDue -= 1.0;
+
+		Array<Actor> bitten;
+		bool touched = false;
+		String what = "";
+
+		for (int i = 1; i <= steps; i++)
+		{
+			Vector3 d = from + (dir - from) * (double(i) / steps);
+
+			if (d.Length() < 0.01)
+				continue;
+			d = d.Unit();
+
+			double ang = atan2(d.y, d.x);
+			double pit = -asin(clamp(d.z, -1.0, 1.0));
+			FLineTraceData hit;
+
+			if (!pawn.LineTrace(ang, reach, pit, 0, eye, 0, 0, hit))
+				continue;
+
+			if (hit.HitType == FLineTraceData.TRACE_HitActor)
+			{
+				if (bite && Bite(hit.HitActor, ang, pit, reach, eye, bitten))
+					what = what .. " bit " .. hit.HitActor.GetClassName();
+			}
+			else if (!touched && (hit.HitType == FLineTraceData.TRACE_HitFloor || hit.HitType == FLineTraceData.TRACE_HitCeiling
+								  || hit.HitType == FLineTraceData.TRACE_HitWall))
+			{
+				touched = true;
+				Sparks(hit, d);
+				what = what .. String.Format(" sparks off the %s at %.0f", hit.HitType == FLineTraceData.TRACE_HitFloor ? "floor"
+											 : hit.HitType == FLineTraceData.TRACE_HitCeiling ? "ceiling" : "wall", hit.Distance);
+			}
+		}
+
+		// The grind and its rumble every fproll_saw_grind_every tics in contact, and a jolt as the blade meets a surface.
+		if (touched && level.maptime >= sawGrindAt)
+		{
+			pawn.A_StartSound("fproll/grind", SAW_GRIND_CHANNEL);
+			sawGrindAt = level.maptime + int(fproll_saw_grind_every * Slowdown(pawn) + 0.5);
+		}
+		if (touched && !sawTouched)
+		{
+			int jolt = sawPowered ? 2 : 1;
+			pawn.A_QuakeEx(jolt, jolt, jolt, SAW_SHAKE_TICS, 0, 1, "", QF_SCALEDOWN);
+		}
+
+		Trail(from, dir, arc, eye);
+
+		sawTouched = touched;
+		sawLast = dir;
+		sawHasLast = true;
+
+		if (fproll_debug)
+			Note(String.Format("saw: blade %.2f %.2f %.2f, %d traces over %.0f degrees%s%s", dir.x, dir.y, dir.z, steps, arc,
+							   bite ? "" : ", no bite this tic", what));
+	}
+
+	// The blade's glowing trail: soft dots along this tic's sweep, every fproll_saw_trail_step degrees,
+	// fproll_saw_trail_reach map units out along the blade, fproll_saw_trail_size across inside a halo
+	// fproll_saw_trail_halo times as wide, fading and shrinking over fproll_saw_trail_life tics. They move with the player, so the sweep reads as a spinning disc around them. Once a
+	// dash powers the saw, each dot is fproll_saw_trail_dash times as large and long-lived with a white-hot core, and the
+	// tic the dash lands flares fproll_saw_flare_size across at the blade.
+	private void Trail(Vector3 from, Vector3 dir, double arc, double eye)
+	{
+		TextureID glow = TexMan.CheckForTexture(SPARK_TEXTURE, TexMan.Type_Any);
+		double gain = sawPowered ? fproll_saw_trail_dash : 1.0;
+		double size = fproll_saw_trail_size * gain;
+		int life = max(1, int(fproll_saw_trail_life * gain * Slowdown(pawn) + 0.5));
+		double reach = fproll_saw_trail_reach;
+		int dots = clamp(int(ceil(arc / max(1.0, fproll_saw_trail_step))), 1, SAW_SAMPLES_MOST * 2);
+		Vector3 vel = pawn.Vel;
+
+		for (int i = 1; i <= dots; i++)
+		{
+			Vector3 d = from + (dir - from) * (double(i) / dots);
+
+			if (d.Length() < 0.01)
+				continue;
+
+			Vector3 at = (0, 0, eye) + d.Unit() * reach;
+
+			double halo = size * fproll_saw_trail_halo;
+
+			pawn.A_SpawnParticleEx("ff 60 10", glow, STYLE_Add, SPF_FULLBRIGHT, life, halo, 0, at.x, at.y, at.z, vel.x, vel.y,
+								   vel.z, 0, 0, 0, 0.5, -1, -halo / life);
+			pawn.A_SpawnParticleEx("ff 90 28", glow, STYLE_Add, SPF_FULLBRIGHT, life, size, 0, at.x, at.y, at.z, vel.x, vel.y,
+								   vel.z, 0, 0, 0, 1.0, -1, -size / life);
+			if (sawPowered)
+				pawn.A_SpawnParticleEx("ff e8 a8", glow, STYLE_Add, SPF_FULLBRIGHT, max(1, life / 2), size * 0.45, 0, at.x, at.y,
+									   at.z, vel.x, vel.y, vel.z, 0, 0, 0, 1.0, -1, -size * 0.9 / life);
+		}
+
+		if (!sawFlare)
+			return;
+
+		sawFlare = false;
+
+		Vector3 at = (0, 0, eye) + dir * reach;
+		double flare = fproll_saw_flare_size;
+
+		pawn.A_SpawnParticleEx("ff a0 30", glow, STYLE_Add, SPF_FULLBRIGHT, 8, flare, 0, at.x, at.y, at.z, vel.x, vel.y, vel.z,
+							   0, 0, 0, 1.0, -1, -flare / 8);
+		pawn.A_SpawnParticleEx("ff f4 d0", glow, STYLE_Add, SPF_FULLBRIGHT, 5, flare * 0.5, 0, at.x, at.y, at.z, vel.x, vel.y,
+							   vel.z, 0, 0, 0, 1.0, -1, -flare * 0.1);
+	}
+
+	// A bite: the saw's own hit along that trace, as A_Saw strikes, once a tic a body, never a player or a friend.
+	// fproll_saw_damage, fproll_saw_dash times that once powered. PB's chainsaw cuts with its teeth's puff (its damage type
+	// Cut, its gore), any other with Doom's puff and the engine's own damage type. True when it bit.
+	private bool Bite(Actor mo, double ang, double pit, double reach, double eye, out Array<Actor> bitten)
+	{
+		if (!mo || mo == pawn || mo.player || mo.bFRIENDLY || !mo.bSHOOTABLE || bitten.Find(mo) != bitten.Size())
+			return false;
+
+		bitten.Push(mo);
+
+		Name puffName = sawPB ? PB_SAW_PUFF : DOOM_PUFF;
+		class<Actor> puff = (class<Actor>)(puffName);
+		Name hurt = puff ? GetDefaultByType(puff).DamageType : 'None';
+		int damage = int(fproll_saw_damage * (sawPowered ? fproll_saw_dash : 1.0) + 0.5);
+
+		pawn.LineAttack(ang, reach, pit, damage, hurt, puff, LAF_ISMELEEATTACK | LAF_OVERRIDEZ, null, eye);
+		if (sawPB)
+			pawn.A_StartSound(PB_SAW_HIT, SAW_BITE_CHANNEL);
+		else
+			pawn.A_StartSound(DOOM_SAW_HIT, SAW_BITE_CHANNEL);
+		return true;
+	}
+
+	// Sparks off the surface the blade meets: fproll_saw_sparks of them (fproll_saw_sparks_dash once powered), thrown
+	// along the blade's bounce off the surface, spread fproll_saw_spark_spread, falling fproll_saw_spark_fall a tic, half to
+	// one and a half fproll_saw_spark_size across and shrinking, with a hot flash fproll_saw_flash_size across at the point.
+	// The soft dot draws them round on every particle style (a textured particle draws as a smooth one, gzdoom-rt
+	// hw_sprites.cpp). PB's saw puff plays PB's own sparks and hit sound there too.
+	private void Sparks(FLineTraceData hit, Vector3 d)
+	{
+		Vector3 normal = (0, 0, 1);
+
+		if (hit.HitType == FLineTraceData.TRACE_HitCeiling)
+			normal = (0, 0, -1);
+		else if (hit.HitType == FLineTraceData.TRACE_HitWall && hit.HitLine)
+		{
+			Vector2 along = hit.HitLine.delta;
+
+			if (along.Length() > 0.01)
+			{
+				Vector2 face = (along.y, -along.x).Unit();
+				normal = hit.LineSide == 1 ? (-face.x, -face.y, 0) : (face.x, face.y, 0);
+			}
+		}
+
+		Vector3 at = hit.HitLocation + normal - pawn.pos;
+		Vector3 bounce = d - normal * 2.0 * (d dot normal);
+		int count = sawPowered ? fproll_saw_sparks_dash : fproll_saw_sparks;
+		double spread = fproll_saw_spark_spread;
+		double speed = fproll_saw_spark_speed;
+		int life = max(1, fproll_saw_spark_life);
+		double size = fproll_saw_spark_size;
+		TextureID glow = TexMan.CheckForTexture(SPARK_TEXTURE, TexMan.Type_Any);
+
+		for (int i = 0; i < count; i++)
+		{
+			Vector3 v = bounce + (frandom(-spread, spread), frandom(-spread, spread), frandom(-spread, spread)) + normal * 0.25;
+
+			if (v.Length() < 0.01)
+				v = normal;
+			v = v.Unit() * speed * frandom(0.5, 1.5);
+
+			int pick = random(0, 2);
+			color tint = "ff f0 b0";
+
+			if (pick == 1)
+				tint = "ff b8 40";
+			else if (pick == 2)
+				tint = "ff 78 18";
+
+			int span = random(max(1, life / 2), life);
+			double across = size * frandom(0.5, 1.5);
+
+			pawn.A_SpawnParticleEx(tint, glow, STYLE_Add, SPF_FULLBRIGHT, span, across, 0, at.x, at.y, at.z, v.x, v.y, v.z, 0, 0,
+								   -fproll_saw_spark_fall, 1.0, -1, -across / span);
+		}
+
+		double flash = fproll_saw_flash_size * (sawPowered ? 1.5 : 1.0);
+
+		pawn.A_SpawnParticleEx("ff d8 80", glow, STYLE_Add, SPF_FULLBRIGHT, 2, flash, 0, at.x, at.y, at.z, 0, 0, 0, 0, 0, 0, 0.9, -1,
+							   -flash / 2);
+
+		Name puffName = PB_SAW_PUFF;
+		class<Actor> puff = (class<Actor>)(puffName);
+
+		if (sawPB && puff)
+		{
+			let mark = Actor.Spawn(puff, hit.HitLocation + normal);
+
+			if (mark)
+			{
+				mark.angle = atan2(-d.y, -d.x);
+				mark.target = pawn;
+			}
+		}
+	}
+
+	// The rested weapon layer shows the blade: PB's frames by its visor blood, else the weapon's Fire frames, a frame a tic
+	// once powered, else every second; shaken fproll_saw_shake (doubled once powered); in a side roll slid
+	// fproll_saw_side_shift and tilted fproll_saw_side_tilt toward the blade's side about the sprite's foot. What it changes
+	// goes back as it found it (SawGunBack).
+	private void SawGun(PlayerInfo p)
+	{
+		PSprite gun = p.FindPSprite(PSP_WEAPON);
+
+		if (!sawing || !gun || !restFrom)
+		{
+			SawGunBack(gun);
+			return;
+		}
+
+		if (!sawLayer)
+		{
+			sawLayer = true;
+			gunBaseX = gun.x;
+			baseRotation = gun.rotation;
+			basePivot = gun.pivot;
+			basePivotPercent = gun.bPivotPercent;
+		}
+
+		int frames = sawSprites.Size();
+
+		if (frames)
+		{
+			int i = (level.maptime / (sawPowered ? 1 : 2)) % frames;
+			int sprite = sawSprites[i];
+
+			if (sawPB)
+			{
+				Name red = PB_RED_TOKEN, blue = PB_BLUE_TOKEN, green = PB_GREEN_TOKEN;
+
+				if (Holds(pawn, green))
+					sprite = Actor.GetSpriteIndex(PB_BLADE_GREEN);
+				else if (Holds(pawn, blue))
+					sprite = Actor.GetSpriteIndex(PB_BLADE_BLUE);
+				else if (Holds(pawn, red))
+					sprite = Actor.GetSpriteIndex(PB_BLADE_RED);
+			}
+			if (sprite >= 0)
+			{
+				gun.Sprite = sprite;
+				gun.Frame = sawFrames[i];
+			}
+		}
+
+		double side = kind == RK_RIGHT ? 1.0 : kind == RK_LEFT ? -1.0 : 0.0;
+		double extent = 1.0 - gunDown;
+		double shake = fproll_saw_shake * (sawPowered ? 2.0 : 1.0);
+
+		gun.oldx = gun.x;
+		gun.x = gunBaseX + side * fproll_saw_side_shift * extent + frandom(-shake, shake);
+		gun.y += frandom(-shake, shake);
+		gunLast = gun.y;
+		gun.bPivotPercent = true;
+		gun.pivot = (0.5, 1.0);
+		gun.rotation = baseRotation - side * fproll_saw_side_tilt * extent;
+	}
+
+	private void SawGunBack(PSprite gun)
+	{
+		if (!sawLayer)
+			return;
+
+		sawLayer = false;
+
+		if (!gun)
+			return;
+
+		gun.x = gunBaseX;
+		gun.oldx = gunBaseX;
+		gun.rotation = baseRotation;
+		gun.pivot = basePivot;
+		gun.bPivotPercent = basePivotPercent;
+	}
+
 	// A back flip turns the body's facing through `twist`, eased from fproll_twist_from to fproll_twist_to of the flip:
 	// upside down, a turn about the vertical is a twist about the body's length. The player's own turning adds on top.
 	// CF_INTERPVIEW makes the renderer interpolate the yaw this tic (gzdoom-rt r_utility.cpp:460-472, as
@@ -1432,8 +1942,9 @@ class FPRoll_Roll play
 	// HideGun). The rest takes the layer only from the weapon's ready loop, which set A_WeaponReady's flags this tic
 	// (player.zs TickPSprites), so a reload or a burst plays out first; WeaponState 0 keeps the engine's own fire and
 	// switch checks off. Once the gun is up the layer goes back to the state it rested from, the ready loop, which
-	// reads the trigger again on the next tic. PB's Ready is its draw animation, so the layer never goes there.
-	private void HoldFire(PlayerInfo p, bool hold)
+	// reads the trigger again on the next tic. PB's Ready is its draw animation, so the layer never goes there. The
+	// Buzzsaw (`saw`) takes a raised saw from any state, its own attack included, which it resumes after.
+	private void HoldFire(PlayerInfo p, bool hold, bool saw = false)
 	{
 		PSprite psp = p.FindPSprite(PSP_WEAPON);
 		State rest = GetDefaultByType("FPRoll_GunRest").FindState("Rest");
@@ -1441,7 +1952,10 @@ class FPRoll_Roll play
 
 		if (hold)
 		{
-			if (!resting && psp && rest && psp.CurState && p.ReadyWeapon && (p.WeaponState & (WF_WEAPONREADY | WF_WEAPONREADYALT)))
+			bool ready = p.WeaponState & (WF_WEAPONREADY | WF_WEAPONREADYALT);
+			bool raised = psp && p.PendingWeapon == WP_NOCHANGE && (gunHeld ? gunBase : psp.y) < WEAPONTOP + RAISED_SLACK;
+
+			if (!resting && psp && rest && psp.CurState && p.ReadyWeapon && (ready || (saw && raised)))
 			{
 				restFrom = psp.CurState;
 				psp.SetState(rest);
@@ -1501,11 +2015,12 @@ class FPRoll_Roll play
 	// roll down.
 	private void Gun(PlayerInfo p, double t, int age)
 	{
+		double was = gunDown;
+
 		if (!shooting)
 		{
 			double down = chainIn ? 1.0 : Ease(t / max(0.01, fproll_gun_down));
 			double up = Ease((t - fproll_gun_up_from) / max(0.01, fproll_gun_up_by - fproll_gun_up_from));
-			double was = gunDown;
 			gunDown = min(down, 1.0 - up);
 
 			if (chainOut)
@@ -1516,6 +2031,13 @@ class FPRoll_Roll play
 			double want = aiming ? Ease((abs(aimPitch + basePitch) - fproll_aim_pitch) / max(1.0, fproll_aim_band)) : 0.0;
 			double step = fproll_gun_rate / Slowdown(pawn);
 			gunDown = clamp(want, gunDown - step, gunDown + step);
+		}
+
+		// The Buzzsaw's saw comes up in fproll_saw_raise tics and, let go, goes back to the roll's tuck at that pace.
+		if (sawEver)
+		{
+			double step = 1.0 / max(1.0, fproll_saw_raise * Slowdown(pawn));
+			gunDown = clamp(sawing ? 0.0 : gunDown, was - step, was + step);
 		}
 
 		if (!gunHeld)
@@ -1560,6 +2082,8 @@ class FPRoll_Roll play
 			restUntil = level.maptime + int(fproll_rest * Slowdown(pawn) + 0.5);
 			if (dashed && !chaining)
 				AskDash("dash.ask.rollend", KindName(kind));
+			if (!chaining)
+				StopSaw("the roll ends");
 			Stand();
 			if (pawn.bNODAMAGE == ownNoDamage)
 				pawn.bNODAMAGE = noDamage;
@@ -1791,8 +2315,8 @@ class FPRoll_Roll play
 	}
 
 	// The roll's state for FPRoll_Service: 1 rolling, 2 untouchable, 8 in Bullet Time X's slow motion, 16 upside down,
-	// 32 a strike's window open, and the kind << 8 (1 forward, 2 back, 3 left, 4 right, 5 a flip in the air). The Dash
-	// module answers for dashes (dash.state).
+	// 32 a strike's window open, the kind << 8 (1 forward, 2 back, 3 left, 4 right, 5 a flip in the air), 4096 a
+	// Buzzsaw, 8192 a dash-powered one. The Dash module answers for dashes (dash.state).
 	clearscope int RollState()
 	{
 		int bits = 0;
@@ -1810,6 +2334,10 @@ class FPRoll_Roll play
 		}
 		if (level.maptime <= strikeUntil)
 			bits |= 32;
+		if (sawing)
+			bits |= 4096;
+		if (sawing && sawPowered)
+			bits |= 8192;
 		return bits;
 	}
 
