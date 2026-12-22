@@ -1389,11 +1389,17 @@ class FPRoll_Roll play
 		let it = BlockThingsIterator.Create(pawn, pawn.radius + reach + RAM_LOOK);
 		bool hit = false, bumped = false;
 
+		// The walk finishes before any hit: the iterator holds the next block node, and a death or knockdown that
+		// removes or moves a neighbor frees it (p_maputl.cpp FBlockThingsIterator::Next reads block->NextActor ahead).
+		Array<Actor> near;
 		while (it.Next())
-		{
-			Actor mo = it.thing;
+			near.Push(it.thing);
 
-			if (!mo || mo == pawn || mo.player || rammed.Find(mo) != rammed.Size())
+		for (int i = 0; i < near.Size(); i++)
+		{
+			Actor mo = near[i];
+
+			if (!mo || mo.bDestroyed || mo == pawn || mo.player || rammed.Find(mo) != rammed.Size())
 				continue;
 
 			bool body = mo.bISMONSTER && mo.bSHOOTABLE && !mo.bFRIENDLY && mo.health > 0;
